@@ -10,7 +10,7 @@ import { api } from "../lib/net";
 import { isApiError } from "../../shared/api";
 import { COLORS } from "../lib/palette";
 import { inkText, inkTextWidth } from "../lib/inkFont";
-import { fighterSilhouetteFrom } from "../lib/fighterInk";
+import { confettiBurst, fighterSilhouetteFrom } from "../lib/fighterInk";
 import { addInkFlourishes, addPaperBg } from "../lib/textures";
 import { dramaBadges, isUpset, type DramaBadge } from "../lib/viral";
 import { showFightPoster, type FightPosterHandle } from "../lib/fightPoster";
@@ -149,6 +149,9 @@ export class Bracket extends Phaser.Scene {
         color: COLORS.inkSoft,
       });
       container.add(label);
+      // Results-ready bye: soft stamp pulse + tiny confetti on the survivor name.
+      this.stampPulseName(label);
+      confettiBurst(this, this.scale.width / 2 - ROW_WIDTH / 2 + 90, y, 8);
       return container;
     }
 
@@ -174,12 +177,15 @@ export class Bracket extends Phaser.Scene {
     });
     container.add(inkA);
     if (aWins) this.pulseWinner(inkA);
-    container.add(
-      inkText(this, leftInkX + inkSize * 0.55 + 4, -6, aName, {
-        size: nameSize,
-        color: aColor,
-      })
-    );
+    const aNameLabel = inkText(this, leftInkX + inkSize * 0.55 + 4, -6, aName, {
+      size: nameSize,
+      color: aColor,
+    });
+    container.add(aNameLabel);
+    if (aWins) {
+      this.stampPulseName(aNameLabel);
+      confettiBurst(this, this.scale.width / 2 + leftInkX + inkSize * 0.5, y - 2, 10);
+    }
 
     container.add(inkText(this, 0, -6, "VS", { size: 4.5, color: COLORS.inkSoft, align: "center" }));
 
@@ -192,12 +198,15 @@ export class Bracket extends Phaser.Scene {
     container.add(inkB);
     if (bWins) this.pulseWinner(inkB);
     const bNameW = inkTextWidth(bName, nameSize);
-    container.add(
-      inkText(this, rightInkX - inkSize * 0.55 - 4 - bNameW, -6, bName, {
-        size: nameSize,
-        color: bColor,
-      })
-    );
+    const bNameLabel = inkText(this, rightInkX - inkSize * 0.55 - 4 - bNameW, -6, bName, {
+      size: nameSize,
+      color: bColor,
+    });
+    container.add(bNameLabel);
+    if (bWins) {
+      this.stampPulseName(bNameLabel);
+      confettiBurst(this, this.scale.width / 2 + rightInkX - inkSize * 0.5, y - 2, 10);
+    }
 
     // Resolved upset micro-stamp on the row.
     if (match.winner && a && b) {
@@ -289,6 +298,20 @@ export class Bracket extends Phaser.Scene {
       duration: 420,
       yoyo: true,
       repeat: 2,
+      ease: "Sine.easeInOut",
+    });
+  }
+
+  /** Rubber-stamp pulse on winner nickname when results are on screen. */
+  private stampPulseName(target: Phaser.GameObjects.Container): void {
+    target.setScale(1);
+    this.tweens.add({
+      targets: target,
+      scaleX: 1.14,
+      scaleY: 1.14,
+      duration: 360,
+      yoyo: true,
+      repeat: 3,
       ease: "Sine.easeInOut",
     });
   }

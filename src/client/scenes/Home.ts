@@ -43,6 +43,19 @@ function inkButton(
   return container;
 }
 
+/** Soft continuous breathe so the primary draw CTA never sits dead on paper. */
+function pulsePrimaryCta(scene: Phaser.Scene, target: Phaser.GameObjects.Container): void {
+  scene.tweens.add({
+    targets: target,
+    scaleX: 1.045,
+    scaleY: 1.045,
+    duration: 920,
+    yoyo: true,
+    repeat: -1,
+    ease: "Sine.easeInOut",
+  });
+}
+
 export class Home extends Phaser.Scene {
   private trashIndex = Math.floor(Math.random() * 10);
   private trashLabel: Phaser.GameObjects.Container | undefined;
@@ -63,9 +76,8 @@ export class Home extends Phaser.Scene {
 
     inkText(this, cx, titleY, "SCRAWL BRAWL", { size: 11, color: COLORS.ink, align: "center" });
 
-    // Hook line: champion defense vs first-scrawl pitch.
-    const hookClean = data.champion ? "YOUR CHAMP DEFENDS TONIGHT" : "DRAW A FIGHTER - INK BECOMES ITS BODY";
-    inkText(this, cx, hookY, hookClean, {
+    // One-line product hook (always readable above the CTA stack).
+    inkText(this, cx, hookY, "INK BECOMES A FIGHTER", {
       size: 4.5,
       color: data.champion ? COLORS.blood : COLORS.inkSoft,
       align: "center",
@@ -129,6 +141,9 @@ export class Home extends Phaser.Scene {
     // Last fighter mini preview (client-side snap after a successful draw).
     const last = loadLastFighter();
     const lastBase = logoSize > 0 ? 340 : 320;
+    // Undrawn: no local scrawl and still allowed to submit tonight.
+    const undrawn = !last && !data.hasSubmittedToday;
+
     if (last) {
       const lastY = lastBase;
       this.add
@@ -160,12 +175,46 @@ export class Home extends Phaser.Scene {
       align: "center",
     });
 
-    const drawY = last ? lastBase + 130 : lastBase + 100;
-    const drawLabel = data.hasSubmittedToday ? "ALREADY BRAWLING TONIGHT" : "DRAW YOUR FIGHTER";
-    inkButton(this, cx, drawY, 300, 56, drawLabel, !data.hasSubmittedToday, () => {
-      const drawData: DrawData = { username: data.username };
-      this.scene.start("Draw", drawData);
-    });
+    let drawY = last ? lastBase + 130 : lastBase + 100;
+
+    if (undrawn) {
+      // Big empty-state CTA: first-time players get one loud path in.
+      const emptyY = rosterY + 90;
+      this.add
+        .rectangle(cx, emptyY, 340, 148, COLORS.paperShadow, 0.95)
+        .setStrokeStyle(3, COLORS.ink, 1);
+      // Dashed ink feel via inner chalk frame.
+      this.add
+        .rectangle(cx, emptyY, 318, 126, COLORS.paper, 0.35)
+        .setStrokeStyle(1.5, COLORS.chalk, 0.7);
+
+      inkText(this, cx, emptyY - 44, "NO SCRAWL YET", {
+        size: 4.5,
+        color: COLORS.inkSoft,
+        align: "center",
+      });
+      inkText(this, cx, emptyY - 14, "DRAW YOUR FIRST CHAMPION", {
+        size: 6.5,
+        color: COLORS.ink,
+        align: "center",
+      });
+
+      const firstCta = inkButton(this, cx, emptyY + 36, 280, 52, "DRAW NOW", true, () => {
+        const drawData: DrawData = { username: data.username };
+        this.scene.start("Draw", drawData);
+      });
+      pulsePrimaryCta(this, firstCta);
+      drawY = emptyY + 110;
+    } else {
+      const drawLabel = data.hasSubmittedToday ? "ALREADY BRAWLING TONIGHT" : "DRAW YOUR FIGHTER";
+      const drawBtn = inkButton(this, cx, drawY, 300, 56, drawLabel, !data.hasSubmittedToday, () => {
+        const drawData: DrawData = { username: data.username };
+        this.scene.start("Draw", drawData);
+      });
+      if (!data.hasSubmittedToday) {
+        pulsePrimaryCta(this, drawBtn);
+      }
+    }
 
     const hasBracket = !!data.latestBracketDate;
     inkButton(this, cx, drawY + 80, 300, 56, hasBracket ? "VIEW LATEST BRACKET" : "NO BRACKET YET", hasBracket, () => {
