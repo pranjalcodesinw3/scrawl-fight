@@ -28,6 +28,7 @@ import {
 } from "../core/redis";
 import { loadSnooCrest } from "../core/crest";
 import { friendChallengeLine } from "../../shared/crest";
+import { ensureSeedFighters } from "../core/seedFighters";
 
 export const api = new Hono();
 
@@ -51,6 +52,8 @@ async function requireUsername(): Promise<string | undefined> {
 
 api.get("/init", async (c) => {
   const username = (await requireUsername()) ?? null;
+  // Cold start: keep a floor of AI ink so empty nights still brawl.
+  await ensureSeedFighters(4);
   const [championId, latestBracketDate, roster] = await Promise.all([
     getChampionId(),
     getLatestBracketDate(),
@@ -73,6 +76,33 @@ api.get("/init", async (c) => {
     ...(crest ? { crest } : {}),
     ...(championCrest ? { championCrest } : {}),
   });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/share — post fight poster / entry brag as a feed comment
+// ---------------------------------------------------------------------------
+
+api.post("/share", async (c) => {
+  const username = await requireUsername();
+  if (!username) return reject(c, "UNAUTHENTICATED", 401);
+  if (!context.postId) return reject(c, "NO_POST_CONTEXT", 400);
+
+  let body: { text?: string };
+  try {
+    body = (await c.req.json()) as { text?: string };
+  } catch {
+    return reject(c, "BAD_JSON", 400);
+  }
+  const text = (body.text ?? "").trim().slice(0, 900);
+  if (!text) return reject(c, "MISSING_TEXT", 400);
+
+  try {
+    const comment = await reddit.submitComment({ id: context.postId, text });
+    return c.json({ ok: true as const, commentId: comment.id });
+  } catch (err) {
+    console.error("[share] submitComment failed:", err);
+    return reject(c, "SHARE_FAILED", 422);
+  }
 });
 
 // ---------------------------------------------------------------------------

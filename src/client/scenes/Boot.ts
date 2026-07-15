@@ -42,8 +42,12 @@ export class Boot extends Phaser.Scene {
     }
 
     // First-timers: finger already drawing, not reading trash talk on Home.
+    // Pass champion so same-session spar after submit is available day one.
     if (!data.hasSubmittedToday) {
-      this.scene.start("Draw", data);
+      this.scene.start("Draw", {
+        username: data.username,
+        ...(data.champion ? { champion: data.champion } : {}),
+      });
       return;
     }
 

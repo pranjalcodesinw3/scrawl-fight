@@ -25,6 +25,7 @@ import {
   setChampion,
   todayUtc,
 } from "./redis";
+import { ensureSeedFighters } from "./seedFighters";
 
 export interface NightlyJobResult {
   ok: true;
@@ -99,6 +100,8 @@ async function postNightlyComment(bracket: Bracket, fighters: Record<string, Fig
 
 export async function runNightlyBracket(): Promise<NightlyJobResult> {
   const date = todayUtc();
+  // Top up AI ink before sampling the roster so empty nights still settle.
+  await ensureSeedFighters(4);
   const [roster, championId] = await Promise.all([rosterIds(), getChampionId()]);
 
   const poolSet = new Set<string>(roster);

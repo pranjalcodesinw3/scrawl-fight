@@ -8,6 +8,7 @@ import type {
   FighterApiResponse,
   InitApiResponse,
   ReplayApiResponse,
+  ShareApiResponse,
 } from "../../shared/api";
 
 async function getJson<T>(path: string): Promise<T> {
@@ -30,4 +31,7 @@ export const api = {
   fighter: (drawingId: string): Promise<FighterApiResponse> => getJson<FighterApiResponse>(`/api/fighter/${drawingId}`),
   bracket: (date: string): Promise<BracketApiResponse> => getJson<BracketApiResponse>(`/api/bracket/${date}`),
   replay: (matchId: string): Promise<ReplayApiResponse> => getJson<ReplayApiResponse>(`/api/replay/${matchId}`),
+  /** Post brag / poster text as a comment on the host post (feed-native). */
+  share: (text: string): Promise<ShareApiResponse> =>
+    postJson<ShareApiResponse>("/api/share", { text }),
 };

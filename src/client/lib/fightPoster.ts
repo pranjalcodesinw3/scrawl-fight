@@ -1,6 +1,6 @@
 /**
  * SCRAWL BRAWL — fight poster panel: two ink silhouettes, VS, WINS/UPSET stamp,
- * comedy subtitle, COPY POSTER TEXT for Reddit comments.
+ * comedy subtitle, POST RESULT (feed comment) with clipboard fallback.
  */
 import * as Phaser from "phaser";
 import type { Fighter } from "../../shared/types";
@@ -9,11 +9,13 @@ import { inkText } from "./inkFont";
 import { fighterSilhouetteFrom, inkSplashBurst } from "./fighterInk";
 import {
   buildPosterCopy,
-  copyPosterText,
   posterStamp,
   posterSubtitle,
+  shareToFeedOrClipboard,
 } from "./viral";
 import { stampThud } from "./inkSfx";
+import { api } from "./net";
+import { isApiError } from "../../shared/api";
 
 export type FightPosterOpts = {
   winner: Fighter;
@@ -133,33 +135,34 @@ export function showFightPoster(scene: Phaser.Scene, opts: FightPosterOpts): Fig
     .setStrokeStyle(3, COLORS.ink, 1)
     .setInteractive({ useHandCursor: true });
   root.add(copyBg);
-  root.add(inkText(scene, cx, copyY - 3, "COPY POSTER TEXT", { size: 5, color: COLORS.paper, align: "center" }));
+  root.add(inkText(scene, cx, copyY - 3, "POST RESULT", { size: 5, color: COLORS.paper, align: "center" }));
 
   const shareText = buildPosterCopy({ winner: opts.winner, loser: opts.loser });
   let copyBusy = false;
   copyBg.on("pointerdown", () => {
     if (copyBusy) return;
     copyBusy = true;
-    void copyPosterText(shareText).then((ok) => {
+    void shareToFeedOrClipboard(shareText, async (text) => {
+      const res = await api.share(text);
+      if (isApiError(res)) return { ok: false };
+      return { ok: true, commentId: res.commentId };
+    }).then((status) => {
       copyBusy = false;
       stampThud();
       inkSplashBurst(scene, cx, copyY, 8, COLORS.blood);
-      const flash = inkText(scene, cx, copyY + 36, ok ? "COPIED - PASTE IN COMMENTS" : "COPY FAILED", {
+      const msg =
+        status === "posted"
+          ? "POSTED TO COMMENTS"
+          : status === "copied"
+            ? "COPIED - PASTE IN COMMENTS"
+            : "SHARE FAILED";
+      const flash = inkText(scene, cx, copyY + 36, msg, {
         size: 3.5,
-        color: ok ? COLORS.blood : COLORS.inkSoft,
+        color: status === "failed" ? COLORS.inkSoft : COLORS.blood,
         align: "center",
       });
       root.add(flash);
       scene.time.delayedCall(1600, () => flash.destroy());
-      try {
-        // Optional Devvit toast; ignore if unavailable outside Reddit shell.
-        void import("@devvit/web/client").then((mod) => {
-          const toast = (mod as { showToast?: (t: string) => void }).showToast;
-          if (toast) toast(ok ? "Poster text copied" : "Could not copy");
-        });
-      } catch {
-        /* offline / non-devvit */
-      }
     });
   });
 

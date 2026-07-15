@@ -27,6 +27,10 @@ export type ReplayApiResponse =
 // GET /api/latest-bracket-date
 export type LatestBracketApiResponse = { ok: true; date: string | null } | ApiError;
 
+// POST /api/share — post fight poster / entry brag as a feed comment
+export type ShareRequest = { text: string };
+export type ShareApiResponse = { ok: true; commentId: string } | ApiError;
+
 export function isApiError(x: { ok: boolean }): x is ApiError {
   return x.ok === false;
 }

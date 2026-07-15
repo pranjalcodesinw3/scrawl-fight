@@ -113,6 +113,56 @@ export function buildPosterCopy(input: PosterInput): string {
   );
 }
 
+/** Entry brag when the player just submitted (no fight result yet). */
+export function buildEntryCopy(fighter: Fighter): string {
+  const name = (fighter.nickname ?? "blob").trim() || "blob";
+  const strokes = fighter.strokeCount ?? 0;
+  const mass = Number.isFinite(fighter.stats?.mass) ? fighter.stats.mass.toFixed(1) : "?";
+  return (
+    `SCRAWL BRAWL: I just inked ${name} (${strokes} stroke${strokes === 1 ? "" : "s"}, mass ${mass}). ` +
+    `Entered tonight's bracket. Draw uglier. Win prettier.`
+  );
+}
+
+/**
+ * Prefer feed comment post; clipboard is fallback only (Wreckage / Siege pattern).
+ * `shareFn` should call POST /api/share.
+ */
+export async function shareToFeedOrClipboard(
+  text: string,
+  shareFn: (text: string) => Promise<{ ok: boolean; commentId?: string }>
+): Promise<"posted" | "copied" | "failed"> {
+  try {
+    const res = await shareFn(text);
+    if (res?.ok && res.commentId) {
+      try {
+        void import("@devvit/web/client").then((mod) => {
+          const toast = (mod as { showToast?: (t: string) => void }).showToast;
+          if (toast) toast("Posted to comments.");
+        });
+      } catch {
+        /* offline / non-devvit */
+      }
+      return "posted";
+    }
+  } catch (err) {
+    console.error("[viral] shareToFeed failed, clipboard fallback:", err);
+  }
+  const ok = await copyPosterText(text);
+  if (ok) {
+    try {
+      void import("@devvit/web/client").then((mod) => {
+        const toast = (mod as { showToast?: (t: string) => void }).showToast;
+        if (toast) toast("Copied. Paste it in a comment.");
+      });
+    } catch {
+      /* offline / non-devvit */
+    }
+    return "copied";
+  }
+  return "failed";
+}
+
 // ---------- Bracket drama badges ----------
 
 export type DramaBadge = "GRUDGE" | "FINAL" | "UPSET PATH" | "BYE";

@@ -2,24 +2,35 @@
  * SCRAWL BRAWL — Draw: the whole capture -> submit -> trace-result loop
  * (spec §3, §4, §5). After a successful trace the fighter outline grows on
  * the paper with ink-splash fanfare so the doodle feels like a born fighter.
+ * Same-session payoff: if a champion exists, auto-spar them live; else
+ * mini-spar is unavoidable. POST RESULT lands on the feed when possible.
  */
 import * as Phaser from "phaser";
 import { DrawingSurface } from "../lib/canvas";
 import { api } from "../lib/net";
 import { isApiError } from "../../shared/api";
-import type { Fighter, StrokePoint } from "../../shared/types";
-import { CANVAS_LOGICAL_SIZE, FOOTPRINT, MAX_STROKES } from "../../shared/constants";
+import type { Fighter, FightReplay, StrokePoint } from "../../shared/types";
+import { CANVAS_LOGICAL_SIZE, FOOTPRINT, MAX_STROKES, RING_RADIUS } from "../../shared/constants";
+import { fightSeedFromMatchId } from "../../shared/fightSim";
 import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
 import { confettiBurst, fighterSilhouette, inkSplashBurst, saveLastFighter } from "../lib/fighterInk";
-import { playMiniSpar, type MiniSparHandle } from "../lib/liveFight";
+import { LiveMatterFight, playMiniSpar, type FightPlayer, type MiniSparHandle } from "../lib/liveFight";
+import type { RingView } from "../lib/replayPlayer";
+import { showFightPoster, type FightPosterHandle } from "../lib/fightPoster";
 import { paperRustle, stampThud } from "../lib/inkSfx";
 import { addInkFlourishes, addPaperBg } from "../lib/textures";
-import { generatePersonaTitle, savePersonaTitle } from "../lib/viral";
+import {
+  buildEntryCopy,
+  generatePersonaTitle,
+  savePersonaTitle,
+  shareToFeedOrClipboard,
+} from "../lib/viral";
 import type { HomeData } from "./Home";
 
 export interface DrawData {
   username: string | null;
+  champion?: Fighter;
 }
 
 /** DOM draw-frame is 260px, overlay top is 110px (game.css / game.html). */
@@ -37,6 +48,11 @@ export class Draw extends Phaser.Scene {
   private statusEl: HTMLElement | undefined;
   private statsEl: HTMLElement | undefined;
   private miniSpar: MiniSparHandle | null = null;
+  private sparPlayer: FightPlayer | null = null;
+  private sparDone = false;
+  private poster: FightPosterHandle | null = null;
+  private champion: Fighter | undefined;
+  private myFighter: Fighter | undefined;
   /** First completed stroke toast ("Ink becomes its body...") once per canvas life. */
   private firstStrokeToastShown = false;
   private clearHandler = (): void => this.handleClear();
@@ -46,7 +62,13 @@ export class Draw extends Phaser.Scene {
     super("Draw");
   }
 
-  create(): void {
+  create(data: DrawData): void {
+    this.champion = data.champion;
+    this.myFighter = undefined;
+    this.sparPlayer = null;
+    this.sparDone = false;
+    this.poster = null;
+
     addPaperBg(this);
     addInkFlourishes(this);
     inkText(this, this.scale.width / 2, 40, "DRAW YOUR FIGHTER", { size: 8, color: COLORS.ink, align: "center" });
@@ -73,6 +95,15 @@ export class Draw extends Phaser.Scene {
     el<HTMLButtonElement>("draw-submit").addEventListener("click", this.submitHandler);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanupDom());
+  }
+
+  override update(_time: number, delta: number): void {
+    if (!this.sparPlayer || this.sparDone) return;
+    const done = this.sparPlayer.update(delta);
+    if (done) {
+      this.sparDone = true;
+      this.onChampSparFinished();
+    }
   }
 
   private refreshLiveHud(): void {
@@ -163,6 +194,7 @@ export class Draw extends Phaser.Scene {
       }
       this.cleanupDom();
       saveLastFighter(res.fighter);
+      this.myFighter = res.fighter;
       this.showCelebration(res.fighter);
     } catch (err) {
       console.error("[Draw] submit failed:", err);
@@ -179,6 +211,12 @@ export class Draw extends Phaser.Scene {
     const cx = this.scale.width / 2;
     const previewY = 250;
     const cam = this.cameras.main;
+    const champ = this.champion;
+    const fightChamp =
+      !!champ &&
+      champ.drawingId !== fighter.drawingId &&
+      Array.isArray(champ.vertices) &&
+      champ.vertices.length >= 3;
 
     // Title stamps in with a slight punch.
     const title = inkText(this, cx, 48, "YOUR FIGHTER", { size: 8, color: COLORS.ink, align: "center" });
@@ -247,21 +285,37 @@ export class Draw extends Phaser.Scene {
           duration: 280,
           ease: "Back.easeOut",
         });
-        // 2s Phaser Matter mini-spar so the doodle feels physical on birth.
-        // Hide the static silhouette while the live body bounces in the ring.
-        body.setVisible(false);
-        this.miniSpar?.destroy();
-        this.miniSpar = playMiniSpar(this, fighter, cx, previewY, (FOOTPRINT / 2) * 1.9 + 12);
-        // Restore silhouette after spar so CTAs still show the fighter.
-        this.time.delayedCall(2100, () => {
+
+        if (fightChamp && champ) {
+          // Same-session live spar vs defending champion (unavoidable).
+          body.setVisible(false);
+          arena.setVisible(false);
+          personaLabel.setVisible(false);
+          this.time.delayedCall(420, () => {
+            this.startChampSpar(fighter, champ);
+          });
+        } else {
+          // No champ: mini-spar bounce is unavoidable, then entry share CTAs.
+          body.setVisible(false);
           this.miniSpar?.destroy();
-          this.miniSpar = null;
-          if (body.active) body.setVisible(true);
-        });
+          this.miniSpar = playMiniSpar(this, fighter, cx, previewY, (FOOTPRINT / 2) * 1.9 + 12);
+          this.time.delayedCall(2100, () => {
+            this.miniSpar?.destroy();
+            this.miniSpar = null;
+            if (body.active) body.setVisible(true);
+            this.showPostSubmitCtas(fighter, /* offerEntryShare */ true);
+          });
+        }
       },
     });
 
-    // Stamp pad behind the fanfare so ENTERED reads as a rubber stamp.
+    if (!fightChamp) {
+      // Stamp + stats only for non-champ path (champ path re-paints for the ring).
+      this.showEntryStamp(cx, cam);
+    }
+  }
+
+  private showEntryStamp(cx: number, cam: Phaser.Cameras.Scene2D.Camera): void {
     const stampPad = this.add
       .rectangle(cx, 400, 300, 44, COLORS.paperShadow, 0)
       .setStrokeStyle(2.5, COLORS.blood, 0.85)
@@ -269,7 +323,6 @@ export class Draw extends Phaser.Scene {
       .setScale(0.4)
       .setAlpha(0);
 
-    // Fanfare stamp.
     const fanfare = inkText(this, cx, 400, "ENTERED TONIGHT'S BRACKET", {
       size: 5.5,
       color: COLORS.blood,
@@ -291,52 +344,177 @@ export class Draw extends Phaser.Scene {
         confettiBurst(this, cx, 400, 14);
       },
     });
+  }
 
-    // Punchy stat line.
+  /**
+   * Live Phaser Matter fight vs champion. Seed from matchId; live ringout decides winner.
+   */
+  private startChampSpar(me: Fighter, champ: Fighter): void {
+    this.children.removeAll(true);
+    addPaperBg(this);
+    addInkFlourishes(this);
+
+    const cx = this.scale.width / 2;
+    inkText(this, cx, 36, "SPAR THE CHAMP", { size: 8, color: COLORS.blood, align: "center" });
+    inkText(
+      this,
+      cx,
+      68,
+      `${me.nickname.slice(0, 12)}  VS  ${champ.nickname.slice(0, 12)}`.toUpperCase(),
+      { size: 4.5, color: COLORS.inkSoft, align: "center" }
+    );
+
+    // Lightweight seed-only replay: live Matter decides the winner (no packed frames).
+    const matchId = `spar_${me.drawingId}_${champ.drawingId}`;
+    const emptyFrames = { ids: "", xs: "", ys: "", as: "", ticks: "", counts: "" };
+    const replay: FightReplay = {
+      v: 1,
+      matchId,
+      fighterA: me.drawingId,
+      fighterB: champ.drawingId,
+      seed: fightSeedFromMatchId(matchId),
+      frames: emptyFrames,
+      // Placeholder; LiveMatterFight overwrites via live ringout / timeout.
+      result: {
+        winner: me.drawingId,
+        loser: champ.drawingId,
+        marginType: "timeout",
+        durationMs: 0,
+      },
+    };
+
+    const view: RingView = {
+      centerX: cx,
+      centerY: 400,
+      scale: 280 / (RING_RADIUS * 2),
+    };
+
+    try {
+      // Live Matter only (no packed-frame lerp). Empty frames are intentional.
+      this.sparPlayer = new LiveMatterFight(this, replay, me, champ, view);
+      this.sparDone = false;
+    } catch (err) {
+      console.error("[Draw] LiveMatterFight spar failed:", err);
+      this.fallbackMiniThenCtas(me);
+    }
+  }
+
+  private fallbackMiniThenCtas(fighter: Fighter): void {
+    const cx = this.scale.width / 2;
+    const cy = 320;
+    this.miniSpar?.destroy();
+    this.miniSpar = playMiniSpar(this, fighter, cx, cy, 90);
+    this.time.delayedCall(2100, () => {
+      this.miniSpar?.destroy();
+      this.miniSpar = null;
+      this.showPostSubmitCtas(fighter, true);
+    });
+  }
+
+  private onChampSparFinished(): void {
+    if (!this.myFighter || !this.champion || !this.sparPlayer) {
+      if (this.myFighter) this.showPostSubmitCtas(this.myFighter, /* offerEntryShare */ true);
+      return;
+    }
+    const winnerId = this.sparPlayer.winner;
+    const a = this.myFighter;
+    const b = this.champion;
+    const winner = winnerId === a.drawingId ? a : b;
+    const loser = winnerId === a.drawingId ? b : a;
+
+    // Destroy live fight visuals so the poster is readable on clean paper.
+    this.sparPlayer.destroy();
+    this.sparPlayer = null;
+
+    this.children.removeAll(true);
+    addPaperBg(this);
+    addInkFlourishes(this);
+
+    this.poster?.destroy();
+    this.poster = showFightPoster(this, {
+      winner,
+      loser,
+      y: 340,
+      onClose: () => {
+        this.poster?.destroy();
+        this.poster = null;
+        // Poster already offered POST RESULT; nav + entry share as backup.
+        this.showPostSubmitCtas(a, true);
+      },
+    });
+  }
+
+  /**
+   * Post-submit CTAs: POST RESULT (feed or clipboard), WATCH BRACKET, HOME.
+   * After a champ spar the poster already posts fight copy; entry share still
+   * works as a backup brag for "I entered tonight".
+   */
+  private showPostSubmitCtas(fighter: Fighter, offerEntryShare: boolean): void {
+    const cx = this.scale.width / 2;
+    let y = 500;
+
     const mass = fighter.stats.mass.toFixed(1);
     const reach = fighter.stats.reach.toFixed(1);
     const stam = fighter.stats.staminaCap.toFixed(0);
     const crit = Math.round(fighter.stats.critChance * 100);
-    const statLine = inkText(this, cx, 448, `MASS ${mass}  ·  REACH ${reach}  ·  STAM ${stam}  ·  CRIT ${crit}%`, {
+    inkText(this, cx, y - 70, `MASS ${mass}  ·  REACH ${reach}  ·  STAM ${stam}  ·  CRIT ${crit}%`, {
       size: 4,
       color: COLORS.ink,
       align: "center",
     });
-    statLine.setAlpha(0);
-    this.tweens.add({ targets: statLine, alpha: 1, duration: 280, delay: 680 });
-
-    // Secondary detail under stats.
-    inkText(this, cx, 480, "MOD QUEUE - FIGHTS IF APPROVED", {
+    inkText(this, cx, y - 42, "MOD QUEUE - FIGHTS IF APPROVED", {
       size: 3.5,
       color: COLORS.inkSoft,
       align: "center",
-    }).setAlpha(0.85);
-
-    // Big dual CTAs.
-    const watchBg = this.add
-      .rectangle(cx, 560, 300, 56, COLORS.ink, 1)
-      .setStrokeStyle(3, COLORS.ink, 1)
-      .setAlpha(0);
-    const watchLabel = inkText(this, cx - 100, 557, "WATCH BRACKET", { size: 6, color: COLORS.paper });
-    watchLabel.setAlpha(0);
-
-    const againBg = this.add
-      .rectangle(cx, 640, 300, 52, COLORS.paperShadow, 1)
-      .setStrokeStyle(3, COLORS.ink, 1)
-      .setAlpha(0);
-    const againLabel = inkText(this, cx - 85, 637, "DRAW AGAIN", { size: 5.5, color: COLORS.ink });
-    againLabel.setAlpha(0);
-
-    this.tweens.add({
-      targets: [watchBg, watchLabel, againBg, againLabel],
-      alpha: 1,
-      duration: 300,
-      delay: 820,
-      onComplete: () => {
-        watchBg.setInteractive({ useHandCursor: true }).on("pointerdown", () => void this.goBracket());
-        againBg.setInteractive({ useHandCursor: true }).on("pointerdown", () => void this.goHome());
-      },
     });
+
+    if (offerEntryShare) {
+      const shareBg = this.add
+        .rectangle(cx, y, 300, 52, COLORS.blood, 1)
+        .setStrokeStyle(3, COLORS.ink, 1)
+        .setInteractive({ useHandCursor: true });
+      inkText(this, cx, y - 3, "POST RESULT", { size: 5.5, color: COLORS.paper, align: "center" });
+
+      let shareBusy = false;
+      shareBg.on("pointerdown", () => {
+        if (shareBusy) return;
+        shareBusy = true;
+        const text = buildEntryCopy(fighter);
+        void shareToFeedOrClipboard(text, async (t) => {
+          const res = await api.share(t);
+          if (isApiError(res)) return { ok: false };
+          return { ok: true, commentId: res.commentId };
+        }).then((status) => {
+          shareBusy = false;
+          stampThud();
+          inkSplashBurst(this, cx, y, 8, COLORS.blood);
+          const msg =
+            status === "posted" ? "POSTED" : status === "copied" ? "COPIED" : "FAILED";
+          const flash = inkText(this, cx, y + 36, msg, {
+            size: 3.5,
+            color: status === "failed" ? COLORS.inkSoft : COLORS.blood,
+            align: "center",
+          });
+          this.time.delayedCall(1400, () => flash.destroy());
+        });
+      });
+      y += 70;
+    }
+
+    const watchBg = this.add
+      .rectangle(cx, y, 300, 48, COLORS.ink, 1)
+      .setStrokeStyle(3, COLORS.ink, 1)
+      .setInteractive({ useHandCursor: true });
+    inkText(this, cx, y - 3, "WATCH BRACKET", { size: 5.5, color: COLORS.paper, align: "center" });
+    watchBg.on("pointerdown", () => void this.goBracket());
+
+    const homeY = y + 62;
+    const homeBg = this.add
+      .rectangle(cx, homeY, 300, 44, COLORS.paperShadow, 1)
+      .setStrokeStyle(3, COLORS.ink, 1)
+      .setInteractive({ useHandCursor: true });
+    inkText(this, cx, homeY - 3, "HOME", { size: 5, color: COLORS.ink, align: "center" });
+    homeBg.on("pointerdown", () => void this.goHome());
   }
 
   private async goBracket(): Promise<void> {
@@ -372,6 +550,10 @@ export class Draw extends Phaser.Scene {
   private cleanupDom(): void {
     this.miniSpar?.destroy();
     this.miniSpar = null;
+    this.sparPlayer?.destroy();
+    this.sparPlayer = null;
+    this.poster?.destroy();
+    this.poster = null;
     el<HTMLDivElement>("draw-overlay").classList.add("hidden");
     el<HTMLButtonElement>("draw-clear").removeEventListener("click", this.clearHandler);
     el<HTMLButtonElement>("draw-submit").removeEventListener("click", this.submitHandler);

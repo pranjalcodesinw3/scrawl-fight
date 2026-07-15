@@ -200,7 +200,10 @@ export class Home extends Phaser.Scene {
       });
 
       const firstCta = inkButton(this, cx, emptyY + 36, 280, 52, "DRAW NOW", true, () => {
-        const drawData: DrawData = { username: data.username };
+        const drawData: DrawData = {
+          username: data.username,
+          ...(data.champion ? { champion: data.champion } : {}),
+        };
         this.scene.start("Draw", drawData);
       });
       pulsePrimaryCta(this, firstCta);
@@ -208,7 +211,10 @@ export class Home extends Phaser.Scene {
     } else {
       const drawLabel = data.hasSubmittedToday ? "ALREADY BRAWLING TONIGHT" : "DRAW YOUR FIGHTER";
       const drawBtn = inkButton(this, cx, drawY, 300, 56, drawLabel, !data.hasSubmittedToday, () => {
-        const drawData: DrawData = { username: data.username };
+        const drawData: DrawData = {
+          username: data.username,
+          ...(data.champion ? { champion: data.champion } : {}),
+        };
         this.scene.start("Draw", drawData);
       });
       if (!data.hasSubmittedToday) {

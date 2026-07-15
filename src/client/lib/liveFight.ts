@@ -24,6 +24,7 @@ import {
   checkRingout,
   FIGHT_FRICTION,
   FIGHT_FRICTION_AIR,
+  timeoutWinner,
   type FightStamina,
 } from "../../shared/fightSim";
 import { mulberry32 } from "../../shared/rng";
@@ -96,6 +97,8 @@ export class LiveMatterFight implements FightPlayer {
   private accumulator = 0;
   private elapsedMs = 0;
   private done = false;
+  /** Live-sim winner (ringout / timeout); falls back to replay.result for authority. */
+  private liveWinnerId: string | undefined;
   /** Post-finish freeze: 400ms slow-mo then WINNER stamp before caller shows poster. */
   private freezing = false;
   private freezeElapsed = 0;
@@ -491,7 +494,18 @@ export class LiveMatterFight implements FightPlayer {
       this.elapsedMs += step;
 
       const ringout = checkRingout(this.bodyA, this.bodyB, this.fighterA, this.fighterB);
-      if (ringout || this.elapsedMs >= MAX_FIGHT_MS) {
+      if (ringout) {
+        this.liveWinnerId = ringout.winner;
+        this.done = true;
+        break;
+      }
+      if (this.elapsedMs >= MAX_FIGHT_MS) {
+        this.liveWinnerId = timeoutWinner(
+          this.bodyA,
+          this.bodyB,
+          this.fighterA,
+          this.fighterB
+        ).winner;
         this.done = true;
         break;
       }
@@ -526,8 +540,12 @@ export class LiveMatterFight implements FightPlayer {
    * Finish sequence: 400ms slow-mo zoom on winner, then WINNER stamp + confetti.
    * Server result remains authority for which poly is the winner.
    */
+  private resolvedWinnerId(): string {
+    return this.liveWinnerId ?? this.replay.result.winner;
+  }
+
   private beginFinishFreeze(): void {
-    const winnerIsA = this.replay.result.winner === this.fighterA.drawingId;
+    const winnerIsA = this.resolvedWinnerId() === this.fighterA.drawingId;
     const winPoly = winnerIsA ? this.polyA : this.polyB;
     const losePoly = winnerIsA ? this.polyB : this.polyA;
     const wx = winPoly.x;
@@ -567,7 +585,7 @@ export class LiveMatterFight implements FightPlayer {
 
   /** Rubber-stamp WINNER over the frozen frame after slow-mo. */
   private stampWinner(): void {
-    const winnerIsA = this.replay.result.winner === this.fighterA.drawingId;
+    const winnerIsA = this.resolvedWinnerId() === this.fighterA.drawingId;
     const winPoly = winnerIsA ? this.polyA : this.polyB;
     if (!winPoly.active) return;
 
@@ -615,7 +633,7 @@ export class LiveMatterFight implements FightPlayer {
   }
 
   get winner(): string {
-    return this.replay.result.winner;
+    return this.resolvedWinnerId();
   }
 
   destroy(): void {
