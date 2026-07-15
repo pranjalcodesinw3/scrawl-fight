@@ -14,6 +14,7 @@ import {
   RASTER_SIZE,
   STROKE_WIDTH,
 } from "../../shared/constants";
+import { strokeScratch } from "./inkSfx";
 
 function quantize(v: number): number {
   return Math.max(0, Math.min(CANVAS_LOGICAL_SIZE, Math.round(v)));
@@ -24,6 +25,7 @@ export class DrawingSurface {
   private strokes: Stroke[] = [];
   private currentStroke: Stroke | null = null;
   private lastSampleAt = 0;
+  private lastScratchAt = 0;
   private drawing = false;
   private readonly onChange: (() => void) | undefined;
 
@@ -91,6 +93,8 @@ export class DrawingSurface {
     this.drawing = true;
     this.currentStroke = [this.toLocalPoint(ev)];
     this.lastSampleAt = performance.now();
+    this.lastScratchAt = this.lastSampleAt;
+    strokeScratch(0.55);
     const [x, y] = this.currentStroke[0]!;
     this.ctx.beginPath();
     this.ctx.moveTo(x, y);
@@ -103,8 +107,19 @@ export class DrawingSurface {
     if (this.currentStroke.length >= MAX_POINTS_PER_STROKE) return;
     this.lastSampleAt = now;
     const point = this.toLocalPoint(ev);
+    const prev = this.currentStroke[this.currentStroke.length - 1];
     this.currentStroke.push(point);
     this.strokeLineTo(point);
+    // Throttled paper scratch while the pen moves.
+    if (now - this.lastScratchAt > 80) {
+      this.lastScratchAt = now;
+      let intensity = 0.28;
+      if (prev) {
+        const dist = Math.hypot(point[0] - prev[0], point[1] - prev[1]);
+        intensity = Math.min(0.7, 0.22 + dist / 40);
+      }
+      strokeScratch(intensity);
+    }
   };
 
   private strokeLineTo(point: StrokePoint): void {

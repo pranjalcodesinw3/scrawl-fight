@@ -63,12 +63,21 @@ export class Home extends Phaser.Scene {
     const bannerY = 200;
     this.add.rectangle(this.scale.width / 2, bannerY, 340, 100, COLORS.paperShadow, 0.9).setStrokeStyle(2, COLORS.chalk);
     if (champ) {
-      // Champ ink silhouette left of the nameplate.
-      fighterSilhouetteFrom(this, champ, this.scale.width / 2 - 120, bannerY, {
-        size: 52,
+      // Champ ink silhouette left of the nameplate with a soft crown pulse.
+      const champInk = fighterSilhouetteFrom(this, champ, this.scale.width / 2 - 120, bannerY, {
+        size: 56,
         winner: true,
         winnerColor: COLORS.gold,
         fill: COLORS.ink,
+      });
+      this.tweens.add({
+        targets: champInk,
+        scaleX: 1.07,
+        scaleY: 1.07,
+        duration: 700,
+        yoyo: true,
+        repeat: 2,
+        ease: "Sine.easeInOut",
       });
       inkText(this, this.scale.width / 2 + 30, bannerY - 28, "DEFENDING CHAMPION", {
         size: 4.5,

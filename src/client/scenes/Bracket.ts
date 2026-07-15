@@ -125,11 +125,12 @@ export class Bracket extends Phaser.Scene {
       const survivorId = match.winner ?? match.fighterA ?? match.fighterB;
       const survivor = this.fighters[survivorId ?? ""];
       const ink = fighterSilhouetteFrom(this, survivor, -ROW_WIDTH / 2 + 28, 0, {
-        size: inkSize,
+        size: inkSize + 4,
         winner: true,
         winnerColor: COLORS.gold,
       });
       container.add(ink);
+      this.pulseWinner(ink);
       const label = inkText(this, -ROW_WIDTH / 2 + 52, -6, `${nameOf(this.fighters, survivorId)} - BYE`, {
         size: 4.5,
         color: COLORS.inkSoft,
@@ -152,14 +153,14 @@ export class Bracket extends Phaser.Scene {
     const aName = nameOf(this.fighters, match.fighterA);
     const bName = nameOf(this.fighters, match.fighterB);
 
-    container.add(
-      fighterSilhouetteFrom(this, a, leftInkX, 0, {
-        size: inkSize,
-        fill: COLORS.ink,
-        winner: aWins,
-        winnerColor: COLORS.blood,
-      })
-    );
+    const inkA = fighterSilhouetteFrom(this, a, leftInkX, 0, {
+      size: aWins ? inkSize + 4 : inkSize,
+      fill: COLORS.ink,
+      winner: aWins,
+      winnerColor: COLORS.blood,
+    });
+    container.add(inkA);
+    if (aWins) this.pulseWinner(inkA);
     container.add(
       inkText(this, leftInkX + inkSize * 0.55 + 4, -6, aName, {
         size: nameSize,
@@ -169,14 +170,14 @@ export class Bracket extends Phaser.Scene {
 
     container.add(inkText(this, 0, -6, "VS", { size: 4.5, color: COLORS.inkSoft, align: "center" }));
 
-    container.add(
-      fighterSilhouetteFrom(this, b, rightInkX, 0, {
-        size: inkSize,
-        fill: COLORS.ink,
-        winner: bWins,
-        winnerColor: COLORS.blood,
-      })
-    );
+    const inkB = fighterSilhouetteFrom(this, b, rightInkX, 0, {
+      size: bWins ? inkSize + 4 : inkSize,
+      fill: COLORS.ink,
+      winner: bWins,
+      winnerColor: COLORS.blood,
+    });
+    container.add(inkB);
+    if (bWins) this.pulseWinner(inkB);
     const bNameW = inkTextWidth(bName, nameSize);
     container.add(
       inkText(this, rightInkX - inkSize * 0.55 - 4 - bNameW, -6, bName, {
@@ -192,6 +193,19 @@ export class Bracket extends Phaser.Scene {
       });
     }
     return container;
+  }
+
+  /** Soft winner-ring pulse so the victorious doodle reads as champ. */
+  private pulseWinner(target: Phaser.GameObjects.Container): void {
+    this.tweens.add({
+      targets: target,
+      scaleX: 1.08,
+      scaleY: 1.08,
+      duration: 420,
+      yoyo: true,
+      repeat: 2,
+      ease: "Sine.easeInOut",
+    });
   }
 
   private addBackButton(): void {

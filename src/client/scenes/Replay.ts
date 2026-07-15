@@ -10,6 +10,7 @@ import { FightReplayPlayer, type RingView } from "../lib/replayPlayer";
 import { RING_RADIUS } from "../../shared/constants";
 import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
+import { crowdOoh } from "../lib/inkSfx";
 
 export interface ReplayData {
   matchId: string;
@@ -59,10 +60,26 @@ export class Replay extends Phaser.Scene {
     const done = this.player.update(delta);
     if (done) {
       this.finished = true;
-      inkText(this, this.scale.width / 2, 660, `${this.winnerNickname.toUpperCase().slice(0, 20)} WINS`, {
-        size: 7,
-        color: COLORS.blood,
-        align: "center",
+      crowdOoh();
+      this.cameras.main.shake(140, 0.006);
+      const winLabel = inkText(
+        this,
+        this.scale.width / 2,
+        660,
+        `${this.winnerNickname.toUpperCase().slice(0, 20)} WINS`,
+        {
+          size: 7,
+          color: COLORS.blood,
+          align: "center",
+        }
+      );
+      winLabel.setScale(0.5).setAlpha(0);
+      this.tweens.add({
+        targets: winLabel,
+        scale: 1,
+        alpha: 1,
+        duration: 360,
+        ease: "Back.easeOut",
       });
     }
   }

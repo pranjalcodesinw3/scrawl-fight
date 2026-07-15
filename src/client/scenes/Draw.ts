@@ -12,6 +12,7 @@ import { FOOTPRINT, MAX_STROKES } from "../../shared/constants";
 import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
 import { fighterSilhouette, inkSplashBurst, saveLastFighter } from "../lib/fighterInk";
+import { stampThud } from "../lib/inkSfx";
 import type { HomeData } from "./Home";
 
 export interface DrawData {
@@ -148,10 +149,19 @@ export class Draw extends Phaser.Scene {
       delay: 80,
       ease: "Back.easeOut",
       onComplete: () => {
+        stampThud();
         inkSplashBurst(this, cx, previewY, 16, COLORS.ink);
         inkSplashBurst(this, cx, previewY, 8, COLORS.blood);
       },
     });
+
+    // Stamp pad behind the fanfare so ENTERED reads as a rubber stamp.
+    const stampPad = this.add
+      .rectangle(cx, 380, 300, 44, COLORS.paperShadow, 0)
+      .setStrokeStyle(2.5, COLORS.blood, 0.85)
+      .setAngle(-7)
+      .setScale(0.4)
+      .setAlpha(0);
 
     // Fanfare stamp.
     const fanfare = inkText(this, cx, 380, "ENTERED TONIGHT'S BRACKET", {
@@ -159,15 +169,17 @@ export class Draw extends Phaser.Scene {
       color: COLORS.blood,
       align: "center",
     });
-    fanfare.setAlpha(0).setScale(0.5);
+    fanfare.setAlpha(0).setScale(0.5).setAngle(-8);
     this.tweens.add({
-      targets: fanfare,
+      targets: [stampPad, fanfare],
       alpha: 1,
       scale: 1,
+      angle: -2,
       duration: 380,
       delay: 520,
       ease: "Back.easeOut",
       onStart: () => {
+        stampThud();
         inkSplashBurst(this, cx, 380, 10, COLORS.blood);
       },
     });

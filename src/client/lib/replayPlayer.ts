@@ -11,6 +11,7 @@ import { FIGHTER_A_ID, FIGHTER_B_ID, RING_RADIUS } from "../../shared/constants"
 import { unpackFrames, type Frame } from "../../shared/replayCodec";
 import { COLORS } from "./palette";
 import { inkSplashBurst } from "./fighterInk";
+import { impactThwack } from "./inkSfx";
 
 type Pose = { t: number; x: number; y: number; angle: number };
 
@@ -173,6 +174,8 @@ export class FightReplayPlayer {
     const sx = this.view.centerX + worldX * this.view.scale;
     const sy = this.view.centerY + worldY * this.view.scale;
     const intensity = Math.min(1, approach / 80);
+
+    impactThwack(intensity);
 
     // Camera punch.
     this.scene.cameras.main.shake(90 + intensity * 70, 0.004 + intensity * 0.008);
