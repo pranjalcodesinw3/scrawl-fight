@@ -11,6 +11,8 @@ import { fighterSilhouette, fighterSilhouetteFrom, loadLastFighter } from "../li
 import { addArtLogo, addInkFlourishes, addPaperBg } from "../lib/textures";
 import { loadPersonaTitle, trashTalkLine } from "../lib/viral";
 import type { DrawData } from "./Draw";
+import { api } from "../lib/net";
+import type { GrudgeData } from "./Grudge";
 
 export type HomeData = {
   username: string | null;
@@ -227,11 +229,36 @@ export class Home extends Phaser.Scene {
       this.scene.start("Bracket", { date: data.latestBracketDate ?? "latest" });
     });
 
+    // Exhibition grudge: live spar a friend's latest ink (magic multiplayer)
+    inkButton(this, cx, drawY + 152, 300, 48, "GRUDGE MATCH (U/FRIEND)", true, () => {
+      void this.startGrudge(data);
+    });
+
     inkText(this, cx, this.scale.height - 30, "1-BIT INK ONLY - NO TEXT TOOL - ONE SCRAWL A DAY", {
       size: 4,
       color: COLORS.inkSoft,
       align: "center",
     });
+  }
+
+  private async startGrudge(home: HomeData): Promise<void> {
+    const raw =
+      typeof window !== "undefined"
+        ? window.prompt("Grudge match — enter their Reddit username (no u/)")
+        : null;
+    const target = (raw ?? "").trim().replace(/^u\//i, "");
+    if (!target || !/^[A-Za-z0-9_-]{2,32}$/.test(target)) return;
+    try {
+      const res = await api.grudge(target);
+      if (!res.ok) {
+        console.error("[Home] grudge failed:", (res as { reason?: string }).reason);
+        return;
+      }
+      const data: GrudgeData = { me: res.me, them: res.them, home };
+      this.scene.start("Grudge", data);
+    } catch (err) {
+      console.error("[Home] grudge error:", err);
+    }
   }
 
   private renderTrashTalk(cx: number, y: number): void {

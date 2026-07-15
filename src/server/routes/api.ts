@@ -21,6 +21,7 @@ import {
   getFighter,
   getFightReplay,
   getLatestBracketDate,
+  getLatestFighterForUser,
   hasSubmittedToday,
   markSubmittedToday,
   rosterSize,
@@ -215,6 +216,45 @@ api.get("/fighter/:drawingId", async (c) => {
   const fighter = await getFighter(id);
   if (!fighter) return reject(c, "FIGHTER_NOT_FOUND", 404);
   return c.json({ ok: true, fighter });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/fighter-by-user/:username — latest ink for grudge / exhibition
+// ---------------------------------------------------------------------------
+
+api.get("/fighter-by-user/:username", async (c) => {
+  const name = c.req.param("username").trim().replace(/^u\//i, "");
+  if (!name || !/^[A-Za-z0-9_-]{2,32}$/.test(name)) return reject(c, "BAD_USERNAME", 400);
+  const fighter = await getLatestFighterForUser(name);
+  if (!fighter) return reject(c, "FIGHTER_NOT_FOUND", 404);
+  return c.json({ ok: true, fighter });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/grudge — both fighters for live exhibition spar (same session)
+// ---------------------------------------------------------------------------
+
+api.post("/grudge", async (c) => {
+  const username = await requireUsername();
+  if (!username) return reject(c, "UNAUTHENTICATED", 401);
+  let body: { targetUsername?: string };
+  try {
+    body = (await c.req.json()) as { targetUsername?: string };
+  } catch {
+    return reject(c, "BAD_JSON", 400);
+  }
+  const target = (body.targetUsername ?? "").trim().replace(/^u\//i, "");
+  if (!target || !/^[A-Za-z0-9_-]{2,32}$/.test(target)) return reject(c, "BAD_USERNAME", 400);
+  if (target.toLowerCase() === username.toLowerCase()) return reject(c, "SELF_GRUDGE", 400);
+
+  const [me, them] = await Promise.all([
+    getLatestFighterForUser(username),
+    getLatestFighterForUser(target),
+  ]);
+  if (!me) return reject(c, "YOU_NEED_A_FIGHTER", 404);
+  if (!them) return reject(c, "FRIEND_NO_FIGHTER", 404);
+
+  return c.json({ ok: true as const, me, them });
 });
 
 // ---------------------------------------------------------------------------

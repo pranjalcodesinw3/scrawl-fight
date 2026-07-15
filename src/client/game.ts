@@ -3,6 +3,7 @@ import { Home } from './scenes/Home';
 import { Draw } from './scenes/Draw';
 import { Bracket } from './scenes/Bracket';
 import { Replay } from './scenes/Replay';
+import { Grudge } from './scenes/Grudge';
 import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 
@@ -35,7 +36,7 @@ const config: Phaser.Types.Core.GameConfig = {
       // LiveFight owns its own Engine; keep Phaser world quiet by default.
     },
   },
-  scene: [Boot, Home, Draw, Bracket, Replay],
+  scene: [Boot, Home, Draw, Bracket, Replay, Grudge],
 };
 
 const StartGame = (parent: string) => {

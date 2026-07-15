@@ -34,6 +34,8 @@ export const MAIN_POST_ID_KEY = "scrawl:mainPostId";
 export const LATEST_BRACKET_DATE_KEY = "scrawl:latestBracketDate";
 
 export const fighterKey = (drawingId: string): string => `scrawl:fighter:${drawingId}`;
+/** Latest drawingId for a Reddit user (grudge / exhibition spars). */
+export const userFighterKey = (userId: string): string => `scrawl:userFighter:${userId.toLowerCase()}`;
 export const bracketKey = (date: string): string => `scrawl:bracket:${date}`;
 export const fightReplayKey = (matchId: string): string => `scrawl:replay:${matchId}`;
 export const submissionsKey = (date: string): string => `scrawl:submissions:${date}`;
@@ -109,6 +111,20 @@ function decodeFighter(drawingId: string, h: Record<string, string>): Fighter {
 
 export async function saveFighter(fighter: Fighter): Promise<void> {
   await redis.hSet(fighterKey(fighter.drawingId), encodeFighter(fighter));
+  // Index latest fighter by username for grudge matches (case-insensitive key).
+  if (fighter.userId && !fighter.userId.startsWith("ai_")) {
+    await redis.set(userFighterKey(fighter.userId), fighter.drawingId);
+  }
+}
+
+export async function getLatestFighterIdForUser(userId: string): Promise<string | undefined> {
+  return redis.get(userFighterKey(userId));
+}
+
+export async function getLatestFighterForUser(userId: string): Promise<Fighter | undefined> {
+  const id = await getLatestFighterIdForUser(userId);
+  if (!id) return undefined;
+  return getFighter(id);
 }
 
 export async function getFighter(drawingId: string): Promise<Fighter | undefined> {

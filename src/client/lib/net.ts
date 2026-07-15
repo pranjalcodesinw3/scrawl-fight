@@ -34,4 +34,12 @@ export const api = {
   /** Post brag / poster text as a comment on the host post (feed-native). */
   share: (text: string): Promise<ShareApiResponse> =>
     postJson<ShareApiResponse>("/api/share", { text }),
+  fighterByUser: (username: string): Promise<FighterApiResponse> =>
+    getJson<FighterApiResponse>(`/api/fighter-by-user/${encodeURIComponent(username)}`),
+  grudge: (
+    targetUsername: string
+  ): Promise<
+    | { ok: true; me: import("../../shared/types").Fighter; them: import("../../shared/types").Fighter }
+    | { ok: false; reason: string }
+  > => postJson("/api/grudge", { targetUsername }),
 };
