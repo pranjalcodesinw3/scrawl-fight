@@ -1,9 +1,12 @@
 /**
- * SCRAWL BRAWL — fight replay playback (spec §6): PURE interpolation, no
- * physics execution client-side. Rebuilds the two traced polygons statically
- * and lerps position / slerps angle per body from the unpacked 20Hz sample
- * columns. Collision peaks fire a brief impact flash + camera shake so hits
- * read as ink-brawler contact, not silent floating.
+ * SCRAWL BRAWL — fight replay playback (spec §6): pure keyframe lerp fallback.
+ * Prefer createFightPlayer() in liveFight.ts which re-runs Phaser Matter when
+ * seed + vertices are available; this class only interpolates the server's
+ * recorded trajectory when live init fails or data is incomplete.
+ *
+ * Rebuilds the two traced polygons statically and lerps position / slerps
+ * angle per body from the unpacked 20Hz sample columns. Closing-approach
+ * peaks fire impact flash + camera shake so hits still read as contact.
  */
 import * as Phaser from "phaser";
 import type { Fighter, FightReplay } from "../../shared/types";

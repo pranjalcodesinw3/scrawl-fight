@@ -12,6 +12,7 @@ import { FOOTPRINT, MAX_STROKES } from "../../shared/constants";
 import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
 import { fighterSilhouette, inkSplashBurst, saveLastFighter } from "../lib/fighterInk";
+import { playMiniSpar, type MiniSparHandle } from "../lib/liveFight";
 import { stampThud } from "../lib/inkSfx";
 import { addInkFlourishes, addPaperBg } from "../lib/textures";
 import type { HomeData } from "./Home";
@@ -30,6 +31,7 @@ export class Draw extends Phaser.Scene {
   private surface: DrawingSurface | undefined;
   private strokesText: Phaser.GameObjects.Container | undefined;
   private statusEl: HTMLElement | undefined;
+  private miniSpar: MiniSparHandle | null = null;
   private clearHandler = (): void => this.surface?.clear();
   private submitHandler = (): void => void this.handleSubmit();
 
@@ -155,6 +157,17 @@ export class Draw extends Phaser.Scene {
         stampThud();
         inkSplashBurst(this, cx, previewY, 16, COLORS.ink);
         inkSplashBurst(this, cx, previewY, 8, COLORS.blood);
+        // 2s Phaser Matter mini-spar so the doodle feels physical on birth.
+        // Hide the static silhouette while the live body bounces in the ring.
+        body.setVisible(false);
+        this.miniSpar?.destroy();
+        this.miniSpar = playMiniSpar(this, fighter, cx, previewY, (FOOTPRINT / 2) * 1.9 + 12);
+        // Restore silhouette after spar so CTAs still show the fighter.
+        this.time.delayedCall(2100, () => {
+          this.miniSpar?.destroy();
+          this.miniSpar = null;
+          if (body.active) body.setVisible(true);
+        });
       },
     });
 
@@ -265,6 +278,8 @@ export class Draw extends Phaser.Scene {
   }
 
   private cleanupDom(): void {
+    this.miniSpar?.destroy();
+    this.miniSpar = null;
     el<HTMLDivElement>("draw-overlay").classList.add("hidden");
     el<HTMLButtonElement>("draw-clear").removeEventListener("click", this.clearHandler);
     el<HTMLButtonElement>("draw-submit").removeEventListener("click", this.submitHandler);

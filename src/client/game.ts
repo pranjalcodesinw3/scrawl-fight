@@ -13,6 +13,11 @@ const STAGE_H = 844;
 // at a fixed 1:1 logical size; #stage (game.css) is scaled+centered by the
 // fitStage() helper below so the DOM drawing overlay (lib/canvas.ts) always
 // stays in pixel-registration with the Phaser canvas underneath it.
+//
+// Matter is enabled globally (gravity 0,0 sumo ring) so Replay live re-sim and
+// Draw mini-spar can use scene.matter. Live fights still step a private
+// Matter.Engine for fixed-dt determinism; Phaser's world is available for
+// lightweight demos.
 const config: Phaser.Types.Core.GameConfig = {
   type: AUTO,
   parent: 'game-container',
@@ -21,6 +26,14 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.NONE,
     width: STAGE_W,
     height: STAGE_H,
+  },
+  physics: {
+    default: 'matter',
+    matter: {
+      gravity: { x: 0, y: 0 },
+      enableSleeping: false,
+      // LiveFight owns its own Engine; keep Phaser world quiet by default.
+    },
   },
   scene: [Boot, Home, Draw, Bracket, Replay],
 };

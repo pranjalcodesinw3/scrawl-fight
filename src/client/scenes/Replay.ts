@@ -1,12 +1,14 @@
 /**
- * SCRAWL BRAWL — Replay: pure keyframe playback of one resolved match
- * (spec §6). No physics runs on the client; this only interpolates the
- * server's recorded trajectory.
+ * SCRAWL BRAWL — Replay: dual-mode fight playback (spec §6).
+ * Prefers live Phaser Matter re-sim (shared/fightSim loop + seed) when
+ * fighters carry vertices; falls back to pure keyframe lerp otherwise.
+ * Server result remains authority for the winner banner.
  */
 import * as Phaser from "phaser";
 import { api } from "../lib/net";
 import { isApiError } from "../../shared/api";
-import { FightReplayPlayer, type RingView } from "../lib/replayPlayer";
+import type { RingView } from "../lib/replayPlayer";
+import { createFightPlayer, type FightPlayer } from "../lib/liveFight";
 import { RING_RADIUS } from "../../shared/constants";
 import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
@@ -17,7 +19,7 @@ export interface ReplayData {
 }
 
 export class Replay extends Phaser.Scene {
-  private player: FightReplayPlayer | undefined;
+  private player: FightPlayer | undefined;
   private finished = false;
   private winnerNickname = "";
 
@@ -41,7 +43,8 @@ export class Replay extends Phaser.Scene {
       centerY: 420,
       scale: 300 / (RING_RADIUS * 2),
     };
-    this.player = new FightReplayPlayer(this, res.replay, res.fighterA, res.fighterB, view);
+    // Prefer live Matter re-sim; createFightPlayer falls back to lerp.
+    this.player = createFightPlayer(this, res.replay, res.fighterA, res.fighterB, view);
     this.winnerNickname = (res.replay.result.winner === res.fighterA.drawingId ? res.fighterA : res.fighterB).nickname;
 
     inkText(
