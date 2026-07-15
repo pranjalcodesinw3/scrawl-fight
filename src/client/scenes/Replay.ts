@@ -3,25 +3,30 @@
  * Prefers live Phaser Matter re-sim (shared/fightSim loop + seed) when
  * fighters carry vertices; falls back to pure keyframe lerp otherwise.
  * Server result remains authority for the winner banner.
+ * After finish (and live freeze-frame), shows viral fight poster.
  */
 import * as Phaser from "phaser";
 import { api } from "../lib/net";
 import { isApiError } from "../../shared/api";
+import type { Fighter } from "../../shared/types";
 import type { RingView } from "../lib/replayPlayer";
 import { createFightPlayer, type FightPlayer } from "../lib/liveFight";
 import { RING_RADIUS } from "../../shared/constants";
 import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
 import { crowdOoh } from "../lib/inkSfx";
+import { showFightPoster, type FightPosterHandle } from "../lib/fightPoster";
 
-export interface ReplayData {
+export type ReplayData = {
   matchId: string;
-}
+};
 
 export class Replay extends Phaser.Scene {
   private player: FightPlayer | undefined;
   private finished = false;
-  private winnerNickname = "";
+  private fighterA: Fighter | undefined;
+  private fighterB: Fighter | undefined;
+  private poster: FightPosterHandle | undefined;
 
   constructor() {
     super("Replay");
@@ -38,6 +43,9 @@ export class Replay extends Phaser.Scene {
       return;
     }
 
+    this.fighterA = res.fighterA;
+    this.fighterB = res.fighterB;
+
     const view: RingView = {
       centerX: this.scale.width / 2,
       centerY: 420,
@@ -45,7 +53,6 @@ export class Replay extends Phaser.Scene {
     };
     // Prefer live Matter re-sim; createFightPlayer falls back to lerp.
     this.player = createFightPlayer(this, res.replay, res.fighterA, res.fighterB, view);
-    this.winnerNickname = (res.replay.result.winner === res.fighterA.drawingId ? res.fighterA : res.fighterB).nickname;
 
     inkText(
       this,
@@ -65,26 +72,25 @@ export class Replay extends Phaser.Scene {
       this.finished = true;
       crowdOoh();
       this.cameras.main.shake(140, 0.006);
-      const winLabel = inkText(
-        this,
-        this.scale.width / 2,
-        660,
-        `${this.winnerNickname.toUpperCase().slice(0, 20)} WINS`,
-        {
-          size: 7,
-          color: COLORS.blood,
-          align: "center",
-        }
-      );
-      winLabel.setScale(0.5).setAlpha(0);
-      this.tweens.add({
-        targets: winLabel,
-        scale: 1,
-        alpha: 1,
-        duration: 360,
-        ease: "Back.easeOut",
-      });
+      this.showPoster();
     }
+  }
+
+  private showPoster(): void {
+    if (!this.fighterA || !this.fighterB || !this.player) return;
+    const winnerId = this.player.winner;
+    const winner = winnerId === this.fighterA.drawingId ? this.fighterA : this.fighterB;
+    const loser = winnerId === this.fighterA.drawingId ? this.fighterB : this.fighterA;
+    this.poster?.destroy();
+    this.poster = showFightPoster(this, {
+      winner,
+      loser,
+      y: 380,
+      onClose: () => {
+        this.poster?.destroy();
+        this.poster = undefined;
+      },
+    });
   }
 
   private addBackButton(): void {

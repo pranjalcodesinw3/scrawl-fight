@@ -95,6 +95,11 @@ export class LiveMatterFight implements FightPlayer {
   private accumulator = 0;
   private elapsedMs = 0;
   private done = false;
+  /** Post-finish freeze: zoom winner + confetti before caller shows poster. */
+  private freezing = false;
+  private freezeElapsed = 0;
+  private freezeStarted = false;
+  private readonly freezeHoldMs = 600;
   private lastImpactAt = -9999;
   private readonly impactCooldownMs = 220;
   private collisionHandler: ((event: Matter.IEventCollision<Matter.Engine>) => void) | null = null;
@@ -248,8 +253,26 @@ export class LiveMatterFight implements FightPlayer {
     }
   }
 
-  /** advance simulation; returns true once finished (fires only once) */
+  /** advance simulation; returns true once finished + freeze-frame complete */
   update(dtMs: number): boolean {
+    if (this.done && this.freezing) {
+      this.freezeElapsed += dtMs;
+      this.syncPolys();
+      if (this.freezeElapsed >= this.freezeHoldMs) {
+        this.freezing = false;
+        // Ease camera back so poster UI is readable and centered.
+        const cam = this.scene.cameras.main;
+        cam.pan(cam.centerX, cam.centerY, 220, "Cubic.easeOut");
+        this.scene.tweens.add({
+          targets: cam,
+          zoom: 1,
+          duration: 220,
+          ease: "Cubic.easeOut",
+        });
+        return true;
+      }
+      return false;
+    }
     if (this.done) return true;
 
     this.accumulator += Math.min(dtMs, 50);
@@ -274,15 +297,74 @@ export class LiveMatterFight implements FightPlayer {
       const ringout = checkRingout(this.bodyA, this.bodyB, this.fighterA, this.fighterB);
       if (ringout || this.elapsedMs >= MAX_FIGHT_MS) {
         this.done = true;
-        // Brief hold so the loser can be seen outside / settled.
         break;
       }
     }
 
     this.syncPolys();
 
+    if (this.done && !this.freezeStarted) {
+      this.freezeStarted = true;
+      this.freezing = true;
+      this.freezeElapsed = 0;
+      this.beginFinishFreeze();
+      return false;
+    }
     if (this.done) return true;
     return false;
+  }
+
+  /** 0.6s freeze: zoom on winner poly + confetti ink bursts. */
+  private beginFinishFreeze(): void {
+    const winnerIsA = this.replay.result.winner === this.fighterA.drawingId;
+    const winPoly = winnerIsA ? this.polyA : this.polyB;
+    const losePoly = winnerIsA ? this.polyB : this.polyA;
+    const wx = winPoly.x;
+    const wy = winPoly.y;
+
+    // Soft dim on loser.
+    this.scene.tweens.add({
+      targets: losePoly,
+      alpha: 0.35,
+      duration: 200,
+      ease: "Cubic.easeOut",
+    });
+    // Winner pulse.
+    this.scene.tweens.add({
+      targets: winPoly,
+      scaleX: 1.12,
+      scaleY: 1.12,
+      duration: 280,
+      yoyo: true,
+      repeat: 1,
+      ease: "Sine.easeInOut",
+    });
+
+    // Camera zoom toward winner (screen space).
+    const cam = this.scene.cameras.main;
+    cam.pan(wx, wy, 280, "Cubic.easeOut");
+    this.scene.tweens.add({
+      targets: cam,
+      zoom: 1.35,
+      duration: 320,
+      ease: "Cubic.easeOut",
+    });
+
+    // Confetti ink bursts around winner.
+    inkSplashBurst(this.scene, wx, wy, 18, COLORS.ink);
+    inkSplashBurst(this.scene, wx, wy, 12, COLORS.blood);
+    inkSplashBurst(this.scene, wx, wy, 8, COLORS.gold);
+    this.scene.time.delayedCall(180, () => {
+      if (!winPoly.active) return;
+      inkSplashBurst(this.scene, winPoly.x, winPoly.y, 10, COLORS.blood);
+    });
+    this.scene.time.delayedCall(360, () => {
+      if (!winPoly.active) return;
+      inkSplashBurst(this.scene, winPoly.x, winPoly.y, 8, COLORS.gold);
+    });
+
+    impactThwack(0.9);
+    cam.shake(160, 0.008);
   }
 
   get winner(): string {

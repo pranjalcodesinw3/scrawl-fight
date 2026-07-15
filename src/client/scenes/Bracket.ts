@@ -1,7 +1,8 @@
 /**
  * SCRAWL BRAWL — Bracket: one round per screen (no scrolling), paged with
  * prev/next. Each match row shows ink silhouettes of both fighters so the
- * doodles (the product) are visible, not just nicknames. Tap opens replay.
+ * doodles (the product) are visible, not just nicknames. Tap opens poster
+ * for resolved matches (watch replay from poster) or replay when available.
  */
 import * as Phaser from "phaser";
 import type { Bracket as BracketData, BracketMatch, Fighter } from "../../shared/types";
@@ -11,11 +12,13 @@ import { COLORS } from "../lib/palette";
 import { inkText, inkTextWidth } from "../lib/inkFont";
 import { fighterSilhouetteFrom } from "../lib/fighterInk";
 import { addInkFlourishes, addPaperBg } from "../lib/textures";
+import { dramaBadges, isUpset, type DramaBadge } from "../lib/viral";
+import { showFightPoster, type FightPosterHandle } from "../lib/fightPoster";
 import type { ReplayData } from "./Replay";
 
-export interface BracketSceneData {
+export type BracketSceneData = {
   date: string;
-}
+};
 
 /** Usable vertical band for match rows (title + nav above, back btn below). */
 const ROW_BAND_TOP = 128;
@@ -34,6 +37,7 @@ export class Bracket extends Phaser.Scene {
   private fighters: Record<string, Fighter> = {};
   private roundIndex = 0;
   private rowLayer: Phaser.GameObjects.Container | undefined;
+  private poster: FightPosterHandle | undefined;
 
   constructor() {
     super("Bracket");
@@ -90,6 +94,8 @@ export class Bracket extends Phaser.Scene {
   }
 
   private refresh(): void {
+    this.poster?.destroy();
+    this.poster = undefined;
     this.children.removeAll(true);
     addPaperBg(this);
     addInkFlourishes(this);
@@ -123,6 +129,10 @@ export class Bracket extends Phaser.Scene {
     const container = this.add.container(this.scale.width / 2, y);
     const bg = this.add.rectangle(0, 0, ROW_WIDTH, rowH, COLORS.paperShadow, 0.85).setStrokeStyle(2, COLORS.chalk);
     container.add(bg);
+
+    const totalRounds = this.bracket?.rounds.length ?? 1;
+    const badges = dramaBadges(match, this.fighters, this.roundIndex, totalRounds);
+    this.addDramaBadges(container, badges, rowH);
 
     if (match.bye) {
       const survivorId = match.winner ?? match.fighterA ?? match.fighterB;
@@ -189,13 +199,85 @@ export class Bracket extends Phaser.Scene {
       })
     );
 
-    if (match.replayId) {
+    // Resolved upset micro-stamp on the row.
+    if (match.winner && a && b) {
+      const winner = match.winner === a.drawingId ? a : b;
+      const loser = match.winner === a.drawingId ? b : a;
+      if (isUpset(winner, loser)) {
+        container.add(
+          inkText(this, 0, rowH / 2 - 12, "UPSET!", {
+            size: 3.2,
+            color: COLORS.gold,
+            align: "center",
+          })
+        );
+      }
+    }
+
+    if (match.winner && a && b) {
+      // Opening a resolved match: viral poster first, then optional replay.
+      bg.setInteractive({ useHandCursor: true }).on("pointerdown", () => {
+        this.openResolvedPoster(match, a, b);
+      });
+    } else if (match.replayId) {
       bg.setInteractive({ useHandCursor: true }).on("pointerdown", () => {
         const replayData: ReplayData = { matchId: match.replayId! };
         this.scene.start("Replay", replayData);
       });
     }
     return container;
+  }
+
+  private openResolvedPoster(match: BracketMatch, a: Fighter, b: Fighter): void {
+    const winner = match.winner === a.drawingId ? a : b;
+    const loser = match.winner === a.drawingId ? b : a;
+    this.poster?.destroy();
+    const opts: Parameters<typeof showFightPoster>[1] = {
+      winner,
+      loser,
+      y: 400,
+      onClose: () => {
+        this.poster?.destroy();
+        this.poster = undefined;
+      },
+    };
+    if (match.replayId) {
+      const replayId = match.replayId;
+      opts.onWatch = () => {
+        this.poster?.destroy();
+        this.poster = undefined;
+        const replayData: ReplayData = { matchId: replayId };
+        this.scene.start("Replay", replayData);
+      };
+    }
+    this.poster = showFightPoster(this, opts);
+  }
+
+  private addDramaBadges(
+    container: Phaser.GameObjects.Container,
+    badges: DramaBadge[],
+    rowH: number
+  ): void {
+    // Prefer shareable drama tags; BYE is already in the name line.
+    const show = badges.filter((b) => b !== "BYE").slice(0, 2);
+    if (show.length === 0) return;
+    let x = -ROW_WIDTH / 2 + 8;
+    const by = -rowH / 2 + 8;
+    for (const badge of show) {
+      const color =
+        badge === "FINAL" ? COLORS.blood : badge === "GRUDGE" ? COLORS.gold : COLORS.inkSoft;
+      const label = badge === "UPSET PATH" ? "UPSET PATH" : badge;
+      const w = Math.min(110, 10 + label.length * 7.5);
+      const pill = this.add.rectangle(x + w / 2, by, w, 14, COLORS.paper, 0.95).setStrokeStyle(1.5, color, 0.9);
+      container.add(pill);
+      container.add(
+        inkText(this, x + 4, by - 5, label, {
+          size: 2.8,
+          color,
+        })
+      );
+      x += w + 6;
+    }
   }
 
   /** Soft winner-ring pulse so the victorious doodle reads as champ. */

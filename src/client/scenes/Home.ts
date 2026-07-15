@@ -1,7 +1,7 @@
 /**
- * SCRAWL BRAWL — Home: champion banner, roster size, and the two ways in:
- * draw tonight's fighter, or watch the latest bracket. Hook copy pivots on
- * whether a champ exists; last scrawl ink preview keeps the doodle present.
+ * SCRAWL BRAWL — Home: champion banner, roster size, trash talk, and the two
+ * ways in: draw tonight's fighter, or watch the latest bracket. Hook copy
+ * pivots on whether a champ exists; last scrawl ink preview keeps the doodle present.
  */
 import * as Phaser from "phaser";
 import type { Fighter } from "../../shared/types";
@@ -9,15 +9,16 @@ import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
 import { fighterSilhouette, fighterSilhouetteFrom, loadLastFighter } from "../lib/fighterInk";
 import { addArtLogo, addInkFlourishes, addPaperBg } from "../lib/textures";
+import { loadPersonaTitle, trashTalkLine } from "../lib/viral";
 import type { DrawData } from "./Draw";
 
-export interface HomeData {
+export type HomeData = {
   username: string | null;
   hasSubmittedToday: boolean;
   rosterSize: number;
   champion?: Fighter;
   latestBracketDate?: string;
-}
+};
 
 function inkButton(
   scene: Phaser.Scene,
@@ -43,6 +44,9 @@ function inkButton(
 }
 
 export class Home extends Phaser.Scene {
+  private trashIndex = Math.floor(Math.random() * 10);
+  private trashLabel: Phaser.GameObjects.Container | undefined;
+
   constructor() {
     super("Home");
   }
@@ -67,8 +71,20 @@ export class Home extends Phaser.Scene {
       align: "center",
     });
 
+    // Rotating trash talk one-liners (viral CTA energy).
+    const trashY = hookY + 28;
+    this.renderTrashTalk(cx, trashY);
+    this.time.addEvent({
+      delay: 2800,
+      loop: true,
+      callback: () => {
+        this.trashIndex += 1;
+        this.renderTrashTalk(cx, trashY);
+      },
+    });
+
     const champ = data.champion;
-    const bannerY = logoSize > 0 ? 220 : 200;
+    const bannerY = logoSize > 0 ? 240 : 220;
     this.add.rectangle(cx, bannerY, 340, 100, COLORS.paperShadow, 0.9).setStrokeStyle(2, COLORS.chalk);
     if (champ) {
       // Champ ink silhouette left of the nameplate with a soft crown pulse.
@@ -112,7 +128,7 @@ export class Home extends Phaser.Scene {
 
     // Last fighter mini preview (client-side snap after a successful draw).
     const last = loadLastFighter();
-    const lastBase = logoSize > 0 ? 320 : 300;
+    const lastBase = logoSize > 0 ? 340 : 320;
     if (last) {
       const lastY = lastBase;
       this.add
@@ -129,7 +145,8 @@ export class Home extends Phaser.Scene {
         color: COLORS.inkSoft,
         align: "center",
       });
-      inkText(this, cx + 20, lastY + 10, last.nickname.slice(0, 18), {
+      const persona = loadPersonaTitle(last.drawingId);
+      inkText(this, cx + 20, lastY + 8, (persona ?? last.nickname).slice(0, 18), {
         size: 5,
         color: COLORS.ink,
         align: "center",
@@ -160,5 +177,19 @@ export class Home extends Phaser.Scene {
       color: COLORS.inkSoft,
       align: "center",
     });
+  }
+
+  private renderTrashTalk(cx: number, y: number): void {
+    this.trashLabel?.destroy();
+    // Glyph set is A-Z only for letters; strip unsupported punctuation carefully.
+    const raw = trashTalkLine(this.trashIndex).toUpperCase();
+    const safe = raw.replace(/[^A-Z0-9 .,'!?\-:]/g, "");
+    this.trashLabel = inkText(this, cx, y, safe.slice(0, 34), {
+      size: 4,
+      color: COLORS.gold,
+      align: "center",
+    });
+    this.trashLabel.setAlpha(0);
+    this.tweens.add({ targets: this.trashLabel, alpha: 1, duration: 220 });
   }
 }

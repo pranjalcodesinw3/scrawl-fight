@@ -15,6 +15,7 @@ import { fighterSilhouette, inkSplashBurst, saveLastFighter } from "../lib/fight
 import { playMiniSpar, type MiniSparHandle } from "../lib/liveFight";
 import { stampThud } from "../lib/inkSfx";
 import { addInkFlourishes, addPaperBg } from "../lib/textures";
+import { generatePersonaTitle, savePersonaTitle } from "../lib/viral";
 import type { HomeData } from "./Home";
 
 export interface DrawData {
@@ -126,6 +127,12 @@ export class Draw extends Phaser.Scene {
     nick.setAlpha(0);
     this.tweens.add({ targets: nick, alpha: 1, duration: 320, delay: 120 });
 
+    // Auto persona title from stroke count / mass (comedy fighter identity).
+    const persona = generatePersonaTitle(fighter.strokeCount, fighter.stats.mass);
+    if (fighter.drawingId) {
+      savePersonaTitle(fighter.drawingId, persona);
+    }
+
     // Paper chalk circle "arena" for the born fighter.
     const arena = this.add
       .circle(cx, previewY, (FOOTPRINT / 2) * 1.9 + 18, COLORS.paperShadow, 0)
@@ -146,6 +153,14 @@ export class Draw extends Phaser.Scene {
     });
     body.setScale(0.08).setAlpha(0);
 
+    // Persona under silhouette.
+    const personaLabel = inkText(this, cx, previewY + 78, persona, {
+      size: 4.5,
+      color: COLORS.blood,
+      align: "center",
+    });
+    personaLabel.setAlpha(0).setScale(0.7);
+
     this.tweens.add({
       targets: body,
       scale: 1,
@@ -157,6 +172,13 @@ export class Draw extends Phaser.Scene {
         stampThud();
         inkSplashBurst(this, cx, previewY, 16, COLORS.ink);
         inkSplashBurst(this, cx, previewY, 8, COLORS.blood);
+        this.tweens.add({
+          targets: personaLabel,
+          alpha: 1,
+          scale: 1,
+          duration: 280,
+          ease: "Back.easeOut",
+        });
         // 2s Phaser Matter mini-spar so the doodle feels physical on birth.
         // Hide the static silhouette while the live body bounces in the ring.
         body.setVisible(false);
@@ -173,14 +195,14 @@ export class Draw extends Phaser.Scene {
 
     // Stamp pad behind the fanfare so ENTERED reads as a rubber stamp.
     const stampPad = this.add
-      .rectangle(cx, 380, 300, 44, COLORS.paperShadow, 0)
+      .rectangle(cx, 400, 300, 44, COLORS.paperShadow, 0)
       .setStrokeStyle(2.5, COLORS.blood, 0.85)
       .setAngle(-7)
       .setScale(0.4)
       .setAlpha(0);
 
     // Fanfare stamp.
-    const fanfare = inkText(this, cx, 380, "ENTERED TONIGHT'S BRACKET", {
+    const fanfare = inkText(this, cx, 400, "ENTERED TONIGHT'S BRACKET", {
       size: 5.5,
       color: COLORS.blood,
       align: "center",
@@ -196,7 +218,7 @@ export class Draw extends Phaser.Scene {
       ease: "Back.easeOut",
       onStart: () => {
         stampThud();
-        inkSplashBurst(this, cx, 380, 10, COLORS.blood);
+        inkSplashBurst(this, cx, 400, 10, COLORS.blood);
       },
     });
 
@@ -205,7 +227,7 @@ export class Draw extends Phaser.Scene {
     const reach = fighter.stats.reach.toFixed(1);
     const stam = fighter.stats.staminaCap.toFixed(0);
     const crit = Math.round(fighter.stats.critChance * 100);
-    const statLine = inkText(this, cx, 430, `MASS ${mass}  ·  REACH ${reach}  ·  STAM ${stam}  ·  CRIT ${crit}%`, {
+    const statLine = inkText(this, cx, 448, `MASS ${mass}  ·  REACH ${reach}  ·  STAM ${stam}  ·  CRIT ${crit}%`, {
       size: 4,
       color: COLORS.ink,
       align: "center",
@@ -214,7 +236,7 @@ export class Draw extends Phaser.Scene {
     this.tweens.add({ targets: statLine, alpha: 1, duration: 280, delay: 680 });
 
     // Secondary detail under stats.
-    inkText(this, cx, 468, "MOD QUEUE - FIGHTS IF APPROVED", {
+    inkText(this, cx, 480, "MOD QUEUE - FIGHTS IF APPROVED", {
       size: 3.5,
       color: COLORS.inkSoft,
       align: "center",
