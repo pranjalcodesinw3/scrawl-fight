@@ -13,6 +13,7 @@ import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
 import { fighterSilhouette, inkSplashBurst, saveLastFighter } from "../lib/fighterInk";
 import { stampThud } from "../lib/inkSfx";
+import { addInkFlourishes, addPaperBg } from "../lib/textures";
 import type { HomeData } from "./Home";
 
 export interface DrawData {
@@ -37,7 +38,8 @@ export class Draw extends Phaser.Scene {
   }
 
   create(): void {
-    this.add.image(0, 0, "tex-paper").setOrigin(0, 0);
+    addPaperBg(this);
+    addInkFlourishes(this);
     inkText(this, this.scale.width / 2, 40, "DRAW YOUR FIGHTER", { size: 8, color: COLORS.ink, align: "center" });
     inkText(this, this.scale.width / 2, 66, `INK BECOMES ITS BODY - MAX ${MAX_STROKES} STROKES`, {
       size: 4,
@@ -103,7 +105,8 @@ export class Draw extends Phaser.Scene {
 
   private showCelebration(fighter: Fighter): void {
     this.children.removeAll(true);
-    this.add.image(0, 0, "tex-paper").setOrigin(0, 0);
+    addPaperBg(this);
+    addInkFlourishes(this);
 
     const cx = this.scale.width / 2;
     const previewY = 250;

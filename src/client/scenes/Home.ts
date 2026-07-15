@@ -8,6 +8,7 @@ import type { Fighter } from "../../shared/types";
 import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
 import { fighterSilhouette, fighterSilhouetteFrom, loadLastFighter } from "../lib/fighterInk";
+import { addArtLogo, addInkFlourishes, addPaperBg } from "../lib/textures";
 import type { DrawData } from "./Draw";
 
 export interface HomeData {
@@ -47,24 +48,31 @@ export class Home extends Phaser.Scene {
   }
 
   create(data: HomeData): void {
-    this.add.image(0, 0, "tex-paper").setOrigin(0, 0);
+    addPaperBg(this);
+    addInkFlourishes(this);
 
-    inkText(this, this.scale.width / 2, 72, "SCRAWL BRAWL", { size: 11, color: COLORS.ink, align: "center" });
+    const cx = this.scale.width / 2;
+    // Logo stamp in the header; fall back to title-only if art failed to load.
+    const logoSize = addArtLogo(this, cx, 48, 78);
+    const titleY = logoSize > 0 ? 100 : 72;
+    const hookY = logoSize > 0 ? 136 : 112;
+
+    inkText(this, cx, titleY, "SCRAWL BRAWL", { size: 11, color: COLORS.ink, align: "center" });
 
     // Hook line: champion defense vs first-scrawl pitch.
     const hookClean = data.champion ? "YOUR CHAMP DEFENDS TONIGHT" : "DRAW A FIGHTER - INK BECOMES ITS BODY";
-    inkText(this, this.scale.width / 2, 112, hookClean, {
+    inkText(this, cx, hookY, hookClean, {
       size: 4.5,
       color: data.champion ? COLORS.blood : COLORS.inkSoft,
       align: "center",
     });
 
     const champ = data.champion;
-    const bannerY = 200;
-    this.add.rectangle(this.scale.width / 2, bannerY, 340, 100, COLORS.paperShadow, 0.9).setStrokeStyle(2, COLORS.chalk);
+    const bannerY = logoSize > 0 ? 220 : 200;
+    this.add.rectangle(cx, bannerY, 340, 100, COLORS.paperShadow, 0.9).setStrokeStyle(2, COLORS.chalk);
     if (champ) {
       // Champ ink silhouette left of the nameplate with a soft crown pulse.
-      const champInk = fighterSilhouetteFrom(this, champ, this.scale.width / 2 - 120, bannerY, {
+      const champInk = fighterSilhouetteFrom(this, champ, cx - 120, bannerY, {
         size: 56,
         winner: true,
         winnerColor: COLORS.gold,
@@ -79,23 +87,23 @@ export class Home extends Phaser.Scene {
         repeat: 2,
         ease: "Sine.easeInOut",
       });
-      inkText(this, this.scale.width / 2 + 30, bannerY - 28, "DEFENDING CHAMPION", {
+      inkText(this, cx + 30, bannerY - 28, "DEFENDING CHAMPION", {
         size: 4.5,
         color: COLORS.blood,
         align: "center",
       });
-      inkText(this, this.scale.width / 2 + 30, bannerY + 2, champ.nickname.slice(0, 18), {
+      inkText(this, cx + 30, bannerY + 2, champ.nickname.slice(0, 18), {
         size: 5.5,
         color: COLORS.ink,
         align: "center",
       });
-      inkText(this, this.scale.width / 2 + 30, bannerY + 28, `${champ.wins}-${champ.losses}`, {
+      inkText(this, cx + 30, bannerY + 28, `${champ.wins}-${champ.losses}`, {
         size: 5,
         color: COLORS.inkSoft,
         align: "center",
       });
     } else {
-      inkText(this, this.scale.width / 2, bannerY, "NO CHAMPION YET - BE THE FIRST", {
+      inkText(this, cx, bannerY, "NO CHAMPION YET - BE THE FIRST", {
         size: 5,
         color: COLORS.inkSoft,
         align: "center",
@@ -104,49 +112,50 @@ export class Home extends Phaser.Scene {
 
     // Last fighter mini preview (client-side snap after a successful draw).
     const last = loadLastFighter();
+    const lastBase = logoSize > 0 ? 320 : 300;
     if (last) {
-      const lastY = 300;
+      const lastY = lastBase;
       this.add
-        .rectangle(this.scale.width / 2, lastY, 340, 64, COLORS.paperShadow, 0.55)
+        .rectangle(cx, lastY, 340, 64, COLORS.paperShadow, 0.55)
         .setStrokeStyle(1.5, COLORS.chalk, 0.6);
-      fighterSilhouette(this, last.vertices, this.scale.width / 2 - 120, lastY, {
+      fighterSilhouette(this, last.vertices, cx - 120, lastY, {
         size: 40,
         fill: COLORS.ink,
         stroke: COLORS.blood,
         strokeWidth: 2,
       });
-      inkText(this, this.scale.width / 2 + 20, lastY - 14, "YOUR LAST SCRAWL", {
+      inkText(this, cx + 20, lastY - 14, "YOUR LAST SCRAWL", {
         size: 4,
         color: COLORS.inkSoft,
         align: "center",
       });
-      inkText(this, this.scale.width / 2 + 20, lastY + 10, last.nickname.slice(0, 18), {
+      inkText(this, cx + 20, lastY + 10, last.nickname.slice(0, 18), {
         size: 5,
         color: COLORS.ink,
         align: "center",
       });
     }
 
-    const rosterY = last ? 360 : 300;
-    inkText(this, this.scale.width / 2, rosterY, `${data.rosterSize} SCRAWLS READY FOR TONIGHT`, {
+    const rosterY = last ? lastBase + 60 : lastBase;
+    inkText(this, cx, rosterY, `${data.rosterSize} SCRAWLS READY FOR TONIGHT`, {
       size: 5,
       color: COLORS.inkSoft,
       align: "center",
     });
 
-    const drawY = last ? 430 : 400;
+    const drawY = last ? lastBase + 130 : lastBase + 100;
     const drawLabel = data.hasSubmittedToday ? "ALREADY BRAWLING TONIGHT" : "DRAW YOUR FIGHTER";
-    inkButton(this, this.scale.width / 2, drawY, 300, 56, drawLabel, !data.hasSubmittedToday, () => {
+    inkButton(this, cx, drawY, 300, 56, drawLabel, !data.hasSubmittedToday, () => {
       const drawData: DrawData = { username: data.username };
       this.scene.start("Draw", drawData);
     });
 
     const hasBracket = !!data.latestBracketDate;
-    inkButton(this, this.scale.width / 2, drawY + 80, 300, 56, hasBracket ? "VIEW LATEST BRACKET" : "NO BRACKET YET", hasBracket, () => {
+    inkButton(this, cx, drawY + 80, 300, 56, hasBracket ? "VIEW LATEST BRACKET" : "NO BRACKET YET", hasBracket, () => {
       this.scene.start("Bracket", { date: data.latestBracketDate ?? "latest" });
     });
 
-    inkText(this, this.scale.width / 2, this.scale.height - 30, "1-BIT INK ONLY - NO TEXT TOOL - ONE SCRAWL A DAY", {
+    inkText(this, cx, this.scale.height - 30, "1-BIT INK ONLY - NO TEXT TOOL - ONE SCRAWL A DAY", {
       size: 4,
       color: COLORS.inkSoft,
       align: "center",

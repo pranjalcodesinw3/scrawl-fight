@@ -10,6 +10,7 @@ import { isApiError } from "../../shared/api";
 import { COLORS } from "../lib/palette";
 import { inkText, inkTextWidth } from "../lib/inkFont";
 import { fighterSilhouetteFrom } from "../lib/fighterInk";
+import { addInkFlourishes, addPaperBg } from "../lib/textures";
 import type { ReplayData } from "./Replay";
 
 export interface BracketSceneData {
@@ -39,7 +40,8 @@ export class Bracket extends Phaser.Scene {
   }
 
   async create(data: BracketSceneData): Promise<void> {
-    this.add.image(0, 0, "tex-paper").setOrigin(0, 0);
+    addPaperBg(this);
+    addInkFlourishes(this);
     inkText(this, this.scale.width / 2, 36, "TONIGHT'S BRACKET", { size: 8, color: COLORS.ink, align: "center" });
 
     const res = await api.bracket(data.date);
@@ -89,7 +91,8 @@ export class Bracket extends Phaser.Scene {
 
   private refresh(): void {
     this.children.removeAll(true);
-    this.add.image(0, 0, "tex-paper").setOrigin(0, 0);
+    addPaperBg(this);
+    addInkFlourishes(this);
     inkText(this, this.scale.width / 2, 36, "TONIGHT'S BRACKET", { size: 8, color: COLORS.ink, align: "center" });
     this.renderNav();
     this.renderRound();
