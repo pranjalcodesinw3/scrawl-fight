@@ -107,8 +107,20 @@ export class LiveMatterFight implements FightPlayer {
   private readonly impactCooldownMs = 220;
   private collisionHandler: ((event: Matter.IEventCollision<Matter.Engine>) => void) | null = null;
   private winnerStamp: Phaser.GameObjects.Container | undefined;
+  private clashLabel: Phaser.GameObjects.Container | undefined;
   private camFollowX: number;
   private camFollowY: number;
+  /** C.A.T.S.-style first contact: fire once per live fight. */
+  private firstContactDone = false;
+  /** Wall-clock end of 120ms hitstop (performance.now()). 0 = inactive. */
+  private hitstopUntil = 0;
+  private hitstopRestoreScale = 1;
+  /** Heavy shake deferred until time.scale restores so duration isn't stretched. */
+  private pendingFirstContactShake = false;
+  /** Wall-clock fade for CLASH! (not tied to hitstop restore). */
+  private clashFadeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Arena floor dust spawn accumulator (ms). */
+  private dustAcc = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -164,7 +176,12 @@ export class LiveMatterFight implements FightPlayer {
             pair.bodyA.velocity.x - pair.bodyB.velocity.x,
             pair.bodyA.velocity.y - pair.bodyB.velocity.y
           );
-          this.fireImpact(mx, my, rel);
+          // First fighter-fighter collision: C.A.T.S.-style crash beat.
+          if (!this.firstContactDone) {
+            this.fireFirstContact(mx, my, rel);
+          } else {
+            this.fireImpact(mx, my, rel);
+          }
         } else if (labels.includes("ringWall")) {
           // Edge clip: softer chalk dust at the ring line.
           const fighter = pair.bodyA.label === "ringWall" ? pair.bodyB : pair.bodyA;
@@ -266,6 +283,128 @@ export class LiveMatterFight implements FightPlayer {
     }
   }
 
+  /**
+   * First fighter-fighter contact of a live fight: heavy shake, ink explosion,
+   * 120ms hitstop (time.scale), floating "CLASH!", impactThwack.
+   * Spectacle only — does not alter fightSim authority / seed outcome.
+   */
+  private fireFirstContact(worldX: number, worldY: number, _relSpeed: number): void {
+    this.firstContactDone = true;
+    this.lastImpactAt = this.elapsedMs;
+
+    const { x: sx, y: sy } = this.worldToScreen(worldX, worldY);
+
+    impactThwack(1);
+
+    // Hold a hard flash through hitstop; fade after time.scale restores.
+    this.flash.setAlpha(0.55);
+
+    // Ink explosion particles (double burst + blood flecks). Particles are
+    // already spawned; their tweens stretch during hitstop then finish after.
+    inkSplashBurst(this.scene, sx, sy, 32, COLORS.ink);
+    inkSplashBurst(this.scene, sx, sy, 20, COLORS.blood);
+    inkSplashBurst(this.scene, sx, sy, 10, COLORS.chalk);
+
+    // Floating "CLASH!" stamp (full opacity immediately so the freeze reads it).
+    if (this.clashFadeTimer !== null) {
+      clearTimeout(this.clashFadeTimer);
+      this.clashFadeTimer = null;
+    }
+    this.clashLabel?.destroy(true);
+    const label = inkText(this.scene, sx, sy - 36, "CLASH!", {
+      size: 11,
+      color: COLORS.blood,
+      align: "center",
+    });
+    label.setDepth(70).setScale(1.25).setAlpha(1).setAngle(-6);
+    this.clashLabel = label;
+    // Wall-clock fade so time.scale hitstop cannot stall the text.
+    this.clashFadeTimer = setTimeout(() => {
+      this.clashFadeTimer = null;
+      if (!label.active) return;
+      // Restore scale first so the fade tween runs at normal speed.
+      if (this.hitstopUntil > 0) {
+        this.scene.time.timeScale = this.hitstopRestoreScale > 0 ? this.hitstopRestoreScale : 1;
+        this.hitstopUntil = 0;
+      }
+      this.scene.tweens.add({
+        targets: label,
+        alpha: 0,
+        y: sy - 88,
+        scale: 1.45,
+        duration: 320,
+        ease: "Cubic.easeOut",
+        onComplete: () => {
+          label.destroy();
+          if (this.clashLabel === label) this.clashLabel = undefined;
+        },
+      });
+    }, 140);
+
+    // 120ms hitstop: drop time.scale near-zero; restore on wall clock so we
+    // never stick frozen if scene.time events are also scaled. Heavy shake
+    // is deferred until restore so its duration is not stretched by scale.
+    this.hitstopRestoreScale = this.scene.time.timeScale > 0 ? this.scene.time.timeScale : 1;
+    this.scene.time.timeScale = 0.02;
+    this.hitstopUntil = performance.now() + 120;
+    this.pendingFirstContactShake = true;
+  }
+
+  /** Soft chalk dust along the ring floor while the fight runs. */
+  private spawnArenaDust(): void {
+    if (this.done || this.freezing) return;
+    const rScreen = RING_RADIUS * this.view.scale;
+    // Lower band of the ring ("floor") with slight horizontal spread.
+    const floorY = this.view.centerY + rScreen * 0.52;
+    const spread = rScreen * 0.72;
+    const n = 1 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const x = this.view.centerX + (Math.random() - 0.5) * spread;
+      const y = floorY + (Math.random() - 0.5) * 14;
+      const r = 1.2 + Math.random() * 2.4;
+      const dust = this.scene.add
+        .circle(x, y, r, COLORS.chalk, 0.12 + Math.random() * 0.14)
+        .setDepth(6);
+      this.scene.tweens.add({
+        targets: dust,
+        x: x + (Math.random() - 0.5) * 22,
+        y: y - 6 - Math.random() * 18,
+        alpha: 0,
+        scale: 0.25 + Math.random() * 0.35,
+        duration: 520 + Math.random() * 480,
+        ease: "Cubic.easeOut",
+        onComplete: () => dust.destroy(),
+      });
+    }
+  }
+
+  /** End hitstop early (finish / destroy). Does not cancel CLASH fade. */
+  private clearHitstop(): void {
+    if (this.hitstopUntil > 0 || this.scene.time.timeScale !== this.hitstopRestoreScale) {
+      this.scene.time.timeScale = this.hitstopRestoreScale > 0 ? this.hitstopRestoreScale : 1;
+    }
+    this.hitstopUntil = 0;
+    if (this.pendingFirstContactShake) {
+      this.pendingFirstContactShake = false;
+      this.scene.cameras.main.shake(300, 0.032);
+      this.scene.tweens.add({
+        targets: this.flash,
+        alpha: 0,
+        duration: 180,
+        ease: "Cubic.easeOut",
+      });
+    }
+  }
+
+  private clearClashFx(): void {
+    if (this.clashFadeTimer !== null) {
+      clearTimeout(this.clashFadeTimer);
+      this.clashFadeTimer = null;
+    }
+    this.clashLabel?.destroy(true);
+    this.clashLabel = undefined;
+  }
+
   /** Soft camera follow of both fighters' center of mass (screen space). */
   private followCom(dtMs: number): void {
     if (this.freezing) return;
@@ -284,6 +423,23 @@ export class LiveMatterFight implements FightPlayer {
 
   /** advance simulation; returns true once finished + freeze-frame complete */
   update(dtMs: number): boolean {
+    // Wall-clock hitstop restore (time.scale was dropped for 120ms on first contact).
+    if (this.hitstopUntil > 0 && performance.now() >= this.hitstopUntil) {
+      this.scene.time.timeScale = this.hitstopRestoreScale > 0 ? this.hitstopRestoreScale : 1;
+      this.hitstopUntil = 0;
+      if (this.pendingFirstContactShake) {
+        this.pendingFirstContactShake = false;
+        // Heavy C.A.T.S.-style camera crash on release (normal time.scale).
+        this.scene.cameras.main.shake(300, 0.032);
+        this.scene.tweens.add({
+          targets: this.flash,
+          alpha: 0,
+          duration: 180,
+          ease: "Cubic.easeOut",
+        });
+      }
+    }
+
     if (this.done && this.freezing) {
       // Real-time freeze clock (not physics). 400ms slow-mo drama, then stamp.
       this.freezeElapsed += dtMs;
@@ -308,6 +464,12 @@ export class LiveMatterFight implements FightPlayer {
       return false;
     }
     if (this.done) return true;
+
+    // During hitstop: freeze physics/sim (spectacle only). Keep polys locked.
+    if (this.hitstopUntil > 0 && performance.now() < this.hitstopUntil) {
+      this.syncPolys();
+      return false;
+    }
 
     this.accumulator += Math.min(dtMs, 50);
     const step = FIGHT_FIXED_DT_MS;
@@ -338,11 +500,21 @@ export class LiveMatterFight implements FightPlayer {
     this.syncPolys();
     this.followCom(dtMs);
 
+    // Subtle continuous dust at the ring floor during the live fight.
+    if (!this.done) {
+      this.dustAcc += dtMs;
+      if (this.dustAcc >= 90) {
+        this.dustAcc = 0;
+        this.spawnArenaDust();
+      }
+    }
+
     if (this.done && !this.freezeStarted) {
       this.freezeStarted = true;
       this.freezing = true;
       this.freezeElapsed = 0;
       this.winnerStamped = false;
+      this.clearHitstop();
       this.beginFinishFreeze();
       return false;
     }
@@ -447,6 +619,8 @@ export class LiveMatterFight implements FightPlayer {
   }
 
   destroy(): void {
+    this.clearHitstop();
+    this.clearClashFx();
     if (this.collisionHandler) {
       Matter.Events.off(this.engine, "collisionStart", this.collisionHandler);
       this.collisionHandler = null;

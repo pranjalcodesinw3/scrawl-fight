@@ -37,6 +37,8 @@ export class Draw extends Phaser.Scene {
   private statusEl: HTMLElement | undefined;
   private statsEl: HTMLElement | undefined;
   private miniSpar: MiniSparHandle | null = null;
+  /** First completed stroke toast ("Ink becomes its body...") once per canvas life. */
+  private firstStrokeToastShown = false;
   private clearHandler = (): void => this.handleClear();
   private submitHandler = (): void => void this.handleSubmit();
 
@@ -107,11 +109,24 @@ export class Draw extends Phaser.Scene {
     if (n >= 3) {
       inkSplashBurst(this, x, y, 3, COLORS.blood);
     }
+    // First completed stroke: ink-to-body toast (C.A.T.S. "first contact" of the doodle).
+    if (n === 1 && !this.firstStrokeToastShown) {
+      this.firstStrokeToastShown = true;
+      if (this.statusEl) {
+        this.statusEl.textContent = "Ink becomes its body...";
+        window.setTimeout(() => {
+          if (this.statusEl?.textContent === "Ink becomes its body...") {
+            this.statusEl.textContent = "";
+          }
+        }, 1800);
+      }
+    }
   }
 
   private handleClear(): void {
     paperRustle();
     this.surface?.clear();
+    this.firstStrokeToastShown = false;
     const btn = el<HTMLButtonElement>("draw-clear");
     btn.classList.remove("ink-btn-snap");
     // Force reflow so the snap animation restarts on rapid clears.
