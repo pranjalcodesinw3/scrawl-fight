@@ -145,10 +145,11 @@ api.post("/draw", async (c) => {
   const critChance = critChanceFromStrokes(strokeCount);
 
   const drawingId = `d_${randomUUID()}`;
+  // Quotable fighter name: Reddit handle, not username-a3f2 bug-report IDs (critics).
   const fighter: Fighter = {
     drawingId,
     userId: username,
-    nickname: `${username}-${drawingId.slice(-4)}`,
+    nickname: username.slice(0, 20),
     vertices: traced.vertices,
     stats: {
       mass: traced.mass,

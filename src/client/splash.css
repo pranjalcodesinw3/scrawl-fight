@@ -173,3 +173,12 @@ body {
 }
 .friend-challenge-status { margin-top: 6px; font-size: 11px; color: #3d5c45; font-family: system-ui, sans-serif; }
 
+
+.champ-ink {
+  display: flex;
+  justify-content: center;
+  margin: 6px 0 2px;
+}
+.champ-ink svg {
+  filter: drop-shadow(0 2px 0 rgba(43, 34, 51, 0.15));
+}

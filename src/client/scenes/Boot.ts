@@ -1,6 +1,7 @@
 /**
  * SCRAWL BRAWL — BootScene: preload rich art, build the procedural ink/paper
- * texture atlas, hydrate from GET /api/init, then hand off to Home.
+ * texture atlas, hydrate from GET /api/init, then hand off.
+ * Cold open: undrawn players skip Home menu and land in Draw (critic fix).
  */
 import * as Phaser from "phaser";
 import { ART, buildTextures } from "../lib/textures";
@@ -38,6 +39,12 @@ export class Boot extends Phaser.Scene {
       };
     } catch (err) {
       console.error("[Boot] init failed:", err);
+    }
+
+    // First-timers: finger already drawing, not reading trash talk on Home.
+    if (!data.hasSubmittedToday) {
+      this.scene.start("Draw", data);
+      return;
     }
 
     this.scene.start("Home", data);
