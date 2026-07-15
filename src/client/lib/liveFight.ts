@@ -33,6 +33,7 @@ import { confettiBurst, inkSplashBurst } from "./fighterInk";
 import { impactThwack, stampThud } from "./inkSfx";
 import { inkText } from "./inkFont";
 import { FightReplayPlayer, type RingView } from "./replayPlayer";
+import { fightStars, fightPoints, starGlyphs, markMission } from "../../shared/rewards";
 
 /** Prefer replay.seed; fall back to hash already embedded by server (always present). */
 function resolveSeed(replay: FightReplay): number {
@@ -595,9 +596,24 @@ export class LiveMatterFight implements FightPlayer {
 
     stampThud();
     cam.shake(160, 0.01);
-    confettiBurst(this.scene, winPoly.x, winPoly.y, 30);
+    confettiBurst(this.scene, winPoly.x, winPoly.y, 36);
     inkSplashBurst(this.scene, winPoly.x, winPoly.y, 14, COLORS.blood);
     inkSplashBurst(this.scene, winPoly.x, winPoly.y, 10, COLORS.gold);
+
+    // Reward layer: stars + ink points over the stamp
+    const youWon = this.resolvedWinnerId() === this.fighterA.drawingId;
+    const margin = this.replay.result.marginType;
+    const stars = fightStars({
+      won: youWon,
+      margin,
+      durationMs: this.replay.result.durationMs,
+    });
+    const pts = fightPoints({
+      won: youWon,
+      stars,
+      margin,
+    });
+    if (youWon) markMission("spar");
 
     // Stamp pad + WINNER ink text.
     const pad = this.scene.add
@@ -607,14 +623,20 @@ export class LiveMatterFight implements FightPlayer {
       .setDepth(60)
       .setScale(0.35)
       .setAlpha(0);
-    const label = inkText(this.scene, wx, wy - 3, "WINNER", {
+    const label = inkText(this.scene, wx, wy - 3, youWon ? "WINNER" : "LOST", {
       size: 7,
       color: COLORS.blood,
       align: "center",
     });
     label.setDepth(61).setAngle(-8).setScale(0.4).setAlpha(0);
+    const reward = inkText(this.scene, wx, wy + 36, `${starGlyphs(stars)}  ${pts} PTS`, {
+      size: 4.5,
+      color: COLORS.gold,
+      align: "center",
+    });
+    reward.setDepth(61).setAlpha(0);
 
-    this.winnerStamp = this.scene.add.container(0, 0, [pad, label]).setDepth(60);
+    this.winnerStamp = this.scene.add.container(0, 0, [pad, label, reward]).setDepth(60);
 
     this.scene.tweens.add({
       targets: [pad, label],
@@ -624,12 +646,26 @@ export class LiveMatterFight implements FightPlayer {
       duration: 280,
       ease: "Back.easeOut",
     });
+    this.scene.tweens.add({
+      targets: reward,
+      alpha: 1,
+      y: wy + 32,
+      duration: 320,
+      delay: 120,
+      ease: "Back.easeOut",
+    });
 
-    // Second confetti wave for drama.
+    // Second + third confetti waves on strong wins
     this.scene.time.delayedCall(160, () => {
       if (!winPoly.active) return;
-      confettiBurst(this.scene, winPoly.x, winPoly.y - 20, 16);
+      confettiBurst(this.scene, winPoly.x, winPoly.y - 20, 18);
     });
+    if (youWon && stars >= 2) {
+      this.scene.time.delayedCall(320, () => {
+        if (!winPoly.active) return;
+        confettiBurst(this.scene, winPoly.x, winPoly.y + 10, 22);
+      });
+    }
   }
 
   get winner(): string {

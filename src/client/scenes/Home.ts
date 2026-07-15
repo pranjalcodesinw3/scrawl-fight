@@ -13,6 +13,7 @@ import { loadPersonaTitle, trashTalkLine } from "../lib/viral";
 import type { DrawData } from "./Draw";
 import { api } from "../lib/net";
 import type { GrudgeData } from "./Grudge";
+import { SCRAWL_MISSIONS, loadMissionProgress, markMission } from "../../shared/rewards";
 
 export type HomeData = {
   username: string | null;
@@ -226,6 +227,7 @@ export class Home extends Phaser.Scene {
 
     const hasBracket = !!data.latestBracketDate;
     inkButton(this, cx, drawY + 80, 300, 56, hasBracket ? "VIEW LATEST BRACKET" : "NO BRACKET YET", hasBracket, () => {
+      markMission("bracket");
       this.scene.start("Bracket", { date: data.latestBracketDate ?? "latest" });
     });
 
@@ -233,6 +235,27 @@ export class Home extends Phaser.Scene {
     inkButton(this, cx, drawY + 152, 300, 48, "GRUDGE MATCH (U/FRIEND)", true, () => {
       void this.startGrudge(data);
     });
+
+    // Today's levels strip
+    const missions = loadMissionProgress();
+    if (data.hasSubmittedToday) missions.ink = true;
+    let mx = 24;
+    const missionY = drawY + 210;
+    inkText(this, cx, missionY - 18, "TODAY'S LEVELS", {
+      size: 4,
+      color: COLORS.inkSoft,
+      align: "center",
+    });
+    for (const m of SCRAWL_MISSIONS) {
+      const done = missions[m.id];
+      const t = inkText(this, mx, missionY, `${done ? "✓" : "○"} ${m.label}`, {
+        size: 3.5,
+        color: done ? COLORS.blood : COLORS.inkSoft,
+        align: "left",
+      });
+      mx += Math.max(70, (t as unknown as { width?: number }).width ?? 72);
+      if (mx > this.scale.width - 20) break;
+    }
 
     inkText(this, cx, this.scale.height - 30, "1-BIT INK ONLY - NO TEXT TOOL - ONE SCRAWL A DAY", {
       size: 4,

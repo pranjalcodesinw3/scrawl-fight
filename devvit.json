@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
-  "name": "scrawl-brawl-game",
+  "name": "scrawl-fight",
   "permissions": {
     "redis": true,
     "reddit": true
@@ -63,5 +63,8 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch"
+  },
+  "dev": {
+    "subreddit": "scrawl_fight_dev"
   }
 }

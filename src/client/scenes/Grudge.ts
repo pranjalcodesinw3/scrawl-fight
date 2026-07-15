@@ -16,6 +16,7 @@ import { api } from "../lib/net";
 import { shareToFeedOrClipboard } from "../lib/viral";
 import { isApiError } from "../../shared/api";
 import type { HomeData } from "./Home";
+import { markMission } from "../../shared/rewards";
 
 export type GrudgeData = {
   me: Fighter;
@@ -96,6 +97,9 @@ export class Grudge extends Phaser.Scene {
     const loser = won ? this.them : this.me;
     this.sparPlayer.destroy();
     this.sparPlayer = null;
+
+    markMission("grudge");
+    if (won) markMission("spar");
 
     this.children.removeAll(true);
     addPaperBg(this);

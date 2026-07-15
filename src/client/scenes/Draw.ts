@@ -195,6 +195,8 @@ export class Draw extends Phaser.Scene {
       this.cleanupDom();
       saveLastFighter(res.fighter);
       this.myFighter = res.fighter;
+      const { markMission } = await import("../../shared/rewards");
+      markMission("ink");
       this.showCelebration(res.fighter);
     } catch (err) {
       console.error("[Draw] submit failed:", err);
