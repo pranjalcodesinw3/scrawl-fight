@@ -28,8 +28,9 @@ import {
 } from "../../shared/fightSim";
 import { mulberry32 } from "../../shared/rng";
 import { COLORS } from "./palette";
-import { inkSplashBurst } from "./fighterInk";
-import { impactThwack } from "./inkSfx";
+import { confettiBurst, inkSplashBurst } from "./fighterInk";
+import { impactThwack, stampThud } from "./inkSfx";
+import { inkText } from "./inkFont";
 import { FightReplayPlayer, type RingView } from "./replayPlayer";
 
 /** Prefer replay.seed; fall back to hash already embedded by server (always present). */
@@ -95,14 +96,19 @@ export class LiveMatterFight implements FightPlayer {
   private accumulator = 0;
   private elapsedMs = 0;
   private done = false;
-  /** Post-finish freeze: zoom winner + confetti before caller shows poster. */
+  /** Post-finish freeze: 400ms slow-mo then WINNER stamp before caller shows poster. */
   private freezing = false;
   private freezeElapsed = 0;
   private freezeStarted = false;
-  private readonly freezeHoldMs = 600;
+  private winnerStamped = false;
+  private readonly slowMoMs = 400;
+  private readonly freezeHoldMs = 950;
   private lastImpactAt = -9999;
   private readonly impactCooldownMs = 220;
   private collisionHandler: ((event: Matter.IEventCollision<Matter.Engine>) => void) | null = null;
+  private winnerStamp: Phaser.GameObjects.Container | undefined;
+  private camFollowX: number;
+  private camFollowY: number;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -113,6 +119,8 @@ export class LiveMatterFight implements FightPlayer {
   ) {
     this.seed = resolveSeed(replay);
     this.rng = mulberry32(this.seed);
+    this.camFollowX = view.centerX;
+    this.camFollowY = view.centerY;
 
     // decomp is wired by shared/fightSim module load (Bodies.fromVertices path).
     this.engine = Matter.Engine.create({ gravity: { x: 0, y: 0 } });
@@ -230,16 +238,21 @@ export class LiveMatterFight implements FightPlayer {
   }
 
   private fireImpact(worldX: number, worldY: number, relSpeed: number): void {
-    if (this.elapsedMs - this.lastImpactAt < this.impactCooldownMs) return;
+    // Hard collisions bypass cooldown so big hits always land juice.
+    const hard = relSpeed >= 9;
+    if (!hard && this.elapsedMs - this.lastImpactAt < this.impactCooldownMs) return;
+    if (hard && this.elapsedMs - this.lastImpactAt < 90) return;
     this.lastImpactAt = this.elapsedMs;
 
     const { x: sx, y: sy } = this.worldToScreen(worldX, worldY);
     const intensity = Math.min(1, relSpeed / 12);
 
     impactThwack(intensity);
-    this.scene.cameras.main.shake(90 + intensity * 70, 0.004 + intensity * 0.01);
+    const shakeDur = hard ? 140 + intensity * 90 : 90 + intensity * 70;
+    const shakeMag = hard ? 0.01 + intensity * 0.016 : 0.004 + intensity * 0.01;
+    this.scene.cameras.main.shake(shakeDur, shakeMag);
 
-    this.flash.setAlpha(0.16 + intensity * 0.24);
+    this.flash.setAlpha(0.16 + intensity * 0.24 + (hard ? 0.08 : 0));
     this.scene.tweens.add({
       targets: this.flash,
       alpha: 0,
@@ -248,21 +261,42 @@ export class LiveMatterFight implements FightPlayer {
     });
 
     inkSplashBurst(this.scene, sx, sy, 7 + Math.floor(intensity * 8), COLORS.ink);
-    if (intensity > 0.45) {
-      inkSplashBurst(this.scene, sx, sy, 4, COLORS.blood);
+    if (intensity > 0.45 || hard) {
+      inkSplashBurst(this.scene, sx, sy, hard ? 7 : 4, COLORS.blood);
     }
+  }
+
+  /** Soft camera follow of both fighters' center of mass (screen space). */
+  private followCom(dtMs: number): void {
+    if (this.freezing) return;
+    const mx = (this.bodyA.position.x + this.bodyB.position.x) / 2;
+    const my = (this.bodyA.position.y + this.bodyB.position.y) / 2;
+    const s = this.worldToScreen(mx, my);
+    // Blend toward COM so the ring stays readable; don't full-center on scuffles.
+    const blend = 0.38;
+    const wantX = this.view.centerX + (s.x - this.view.centerX) * blend;
+    const wantY = this.view.centerY + (s.y - this.view.centerY) * blend;
+    const k = Math.min(1, dtMs / 160);
+    this.camFollowX += (wantX - this.camFollowX) * k;
+    this.camFollowY += (wantY - this.camFollowY) * k;
+    this.scene.cameras.main.centerOn(this.camFollowX, this.camFollowY);
   }
 
   /** advance simulation; returns true once finished + freeze-frame complete */
   update(dtMs: number): boolean {
     if (this.done && this.freezing) {
+      // Real-time freeze clock (not physics). 400ms slow-mo drama, then stamp.
       this.freezeElapsed += dtMs;
       this.syncPolys();
+      if (!this.winnerStamped && this.freezeElapsed >= this.slowMoMs) {
+        this.winnerStamped = true;
+        this.stampWinner();
+      }
       if (this.freezeElapsed >= this.freezeHoldMs) {
         this.freezing = false;
         // Ease camera back so poster UI is readable and centered.
         const cam = this.scene.cameras.main;
-        cam.pan(cam.centerX, cam.centerY, 220, "Cubic.easeOut");
+        cam.pan(this.view.centerX, this.view.centerY, 220, "Cubic.easeOut");
         this.scene.tweens.add({
           targets: cam,
           zoom: 1,
@@ -302,11 +336,13 @@ export class LiveMatterFight implements FightPlayer {
     }
 
     this.syncPolys();
+    this.followCom(dtMs);
 
     if (this.done && !this.freezeStarted) {
       this.freezeStarted = true;
       this.freezing = true;
       this.freezeElapsed = 0;
+      this.winnerStamped = false;
       this.beginFinishFreeze();
       return false;
     }
@@ -314,7 +350,10 @@ export class LiveMatterFight implements FightPlayer {
     return false;
   }
 
-  /** 0.6s freeze: zoom on winner poly + confetti ink bursts. */
+  /**
+   * Finish sequence: 400ms slow-mo zoom on winner, then WINNER stamp + confetti.
+   * Server result remains authority for which poly is the winner.
+   */
   private beginFinishFreeze(): void {
     const winnerIsA = this.replay.result.winner === this.fighterA.drawingId;
     const winPoly = winnerIsA ? this.polyA : this.polyB;
@@ -322,49 +361,85 @@ export class LiveMatterFight implements FightPlayer {
     const wx = winPoly.x;
     const wy = winPoly.y;
 
-    // Soft dim on loser.
+    // Soft dim on loser (stretched for slow-mo window).
     this.scene.tweens.add({
       targets: losePoly,
       alpha: 0.35,
-      duration: 200,
+      duration: this.slowMoMs,
       ease: "Cubic.easeOut",
     });
-    // Winner pulse.
+    // Winner slow pulse during the 400ms freeze.
     this.scene.tweens.add({
       targets: winPoly,
-      scaleX: 1.12,
-      scaleY: 1.12,
-      duration: 280,
-      yoyo: true,
-      repeat: 1,
-      ease: "Sine.easeInOut",
+      scaleX: 1.1,
+      scaleY: 1.1,
+      duration: this.slowMoMs,
+      ease: "Sine.easeOut",
     });
 
-    // Camera zoom toward winner (screen space).
+    // Camera eases toward winner over the slow-mo window.
     const cam = this.scene.cameras.main;
-    cam.pan(wx, wy, 280, "Cubic.easeOut");
+    cam.pan(wx, wy, this.slowMoMs, "Cubic.easeOut");
     this.scene.tweens.add({
       targets: cam,
-      zoom: 1.35,
-      duration: 320,
+      zoom: 1.4,
+      duration: this.slowMoMs + 80,
       ease: "Cubic.easeOut",
     });
 
-    // Confetti ink bursts around winner.
-    inkSplashBurst(this.scene, wx, wy, 18, COLORS.ink);
-    inkSplashBurst(this.scene, wx, wy, 12, COLORS.blood);
-    inkSplashBurst(this.scene, wx, wy, 8, COLORS.gold);
-    this.scene.time.delayedCall(180, () => {
-      if (!winPoly.active) return;
-      inkSplashBurst(this.scene, winPoly.x, winPoly.y, 10, COLORS.blood);
+    // Soft ink mist during slow-mo (full confetti waits for the stamp).
+    inkSplashBurst(this.scene, wx, wy, 10, COLORS.ink);
+    impactThwack(0.55);
+    cam.shake(100, 0.005);
+  }
+
+  /** Rubber-stamp WINNER over the frozen frame after slow-mo. */
+  private stampWinner(): void {
+    const winnerIsA = this.replay.result.winner === this.fighterA.drawingId;
+    const winPoly = winnerIsA ? this.polyA : this.polyB;
+    if (!winPoly.active) return;
+
+    const wx = winPoly.x;
+    const wy = winPoly.y - 52;
+    const cam = this.scene.cameras.main;
+
+    stampThud();
+    cam.shake(160, 0.01);
+    confettiBurst(this.scene, winPoly.x, winPoly.y, 30);
+    inkSplashBurst(this.scene, winPoly.x, winPoly.y, 14, COLORS.blood);
+    inkSplashBurst(this.scene, winPoly.x, winPoly.y, 10, COLORS.gold);
+
+    // Stamp pad + WINNER ink text.
+    const pad = this.scene.add
+      .rectangle(wx, wy, 168, 40, COLORS.paperShadow, 0.92)
+      .setStrokeStyle(3, COLORS.blood, 0.95)
+      .setAngle(-8)
+      .setDepth(60)
+      .setScale(0.35)
+      .setAlpha(0);
+    const label = inkText(this.scene, wx, wy - 3, "WINNER", {
+      size: 7,
+      color: COLORS.blood,
+      align: "center",
     });
-    this.scene.time.delayedCall(360, () => {
-      if (!winPoly.active) return;
-      inkSplashBurst(this.scene, winPoly.x, winPoly.y, 8, COLORS.gold);
+    label.setDepth(61).setAngle(-8).setScale(0.4).setAlpha(0);
+
+    this.winnerStamp = this.scene.add.container(0, 0, [pad, label]).setDepth(60);
+
+    this.scene.tweens.add({
+      targets: [pad, label],
+      alpha: 1,
+      scale: 1,
+      angle: -3,
+      duration: 280,
+      ease: "Back.easeOut",
     });
 
-    impactThwack(0.9);
-    cam.shake(160, 0.008);
+    // Second confetti wave for drama.
+    this.scene.time.delayedCall(160, () => {
+      if (!winPoly.active) return;
+      confettiBurst(this.scene, winPoly.x, winPoly.y - 20, 16);
+    });
   }
 
   get winner(): string {
@@ -382,6 +457,12 @@ export class LiveMatterFight implements FightPlayer {
     this.polyA.destroy();
     this.polyB.destroy();
     this.flash.destroy();
+    this.winnerStamp?.destroy(true);
+    this.winnerStamp = undefined;
+    // Leave camera clean for poster / next scene.
+    const cam = this.scene.cameras.main;
+    cam.setZoom(1);
+    cam.setScroll(0, 0);
   }
 }
 

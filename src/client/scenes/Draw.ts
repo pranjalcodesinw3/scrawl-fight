@@ -7,13 +7,13 @@ import * as Phaser from "phaser";
 import { DrawingSurface } from "../lib/canvas";
 import { api } from "../lib/net";
 import { isApiError } from "../../shared/api";
-import type { Fighter } from "../../shared/types";
-import { FOOTPRINT, MAX_STROKES } from "../../shared/constants";
+import type { Fighter, StrokePoint } from "../../shared/types";
+import { CANVAS_LOGICAL_SIZE, FOOTPRINT, MAX_STROKES } from "../../shared/constants";
 import { COLORS } from "../lib/palette";
 import { inkText } from "../lib/inkFont";
-import { fighterSilhouette, inkSplashBurst, saveLastFighter } from "../lib/fighterInk";
+import { confettiBurst, fighterSilhouette, inkSplashBurst, saveLastFighter } from "../lib/fighterInk";
 import { playMiniSpar, type MiniSparHandle } from "../lib/liveFight";
-import { stampThud } from "../lib/inkSfx";
+import { paperRustle, stampThud } from "../lib/inkSfx";
 import { addInkFlourishes, addPaperBg } from "../lib/textures";
 import { generatePersonaTitle, savePersonaTitle } from "../lib/viral";
 import type { HomeData } from "./Home";
@@ -21,6 +21,10 @@ import type { HomeData } from "./Home";
 export interface DrawData {
   username: string | null;
 }
+
+/** DOM draw-frame is 260px, overlay top is 110px (game.css / game.html). */
+const DRAW_FRAME_SIZE = 260;
+const DRAW_OVERLAY_TOP = 110;
 
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -30,10 +34,10 @@ function el<T extends HTMLElement>(id: string): T {
 
 export class Draw extends Phaser.Scene {
   private surface: DrawingSurface | undefined;
-  private strokesText: Phaser.GameObjects.Container | undefined;
   private statusEl: HTMLElement | undefined;
+  private statsEl: HTMLElement | undefined;
   private miniSpar: MiniSparHandle | null = null;
-  private clearHandler = (): void => this.surface?.clear();
+  private clearHandler = (): void => this.handleClear();
   private submitHandler = (): void => void this.handleSubmit();
 
   constructor() {
@@ -56,8 +60,12 @@ export class Draw extends Phaser.Scene {
     const canvasEl = el<HTMLCanvasElement>("draw-canvas");
     this.statusEl = el<HTMLElement>("draw-status");
     this.statusEl.textContent = "";
-    this.surface = new DrawingSurface(canvasEl, () => this.refreshStrokeCount());
-    this.refreshStrokeCount();
+    this.statsEl = el<HTMLElement>("draw-stats");
+    this.surface = new DrawingSurface(canvasEl, {
+      onChange: () => this.refreshLiveHud(),
+      onStrokeEnd: (pt) => this.onStrokeEnd(pt),
+    });
+    this.refreshLiveHud();
 
     el<HTMLButtonElement>("draw-clear").addEventListener("click", this.clearHandler);
     el<HTMLButtonElement>("draw-submit").addEventListener("click", this.submitHandler);
@@ -65,19 +73,61 @@ export class Draw extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanupDom());
   }
 
-  private refreshStrokeCount(): void {
-    this.strokesText?.destroy();
+  private refreshLiveHud(): void {
+    if (!this.statsEl) return;
+    const stats = this.surface?.estimateLiveStats() ?? { mass: 0, reach: 0, strokes: 0 };
+    if (stats.strokes === 0) {
+      this.statsEl.textContent = `MASS -- · REACH -- · STROKES 0/${MAX_STROKES}`;
+      this.statsEl.classList.remove("hot");
+      return;
+    }
+    const mass = Math.round(stats.mass);
+    const reach = Math.round(stats.reach);
+    this.statsEl.textContent = `MASS ${mass} · REACH ${reach} · STROKES ${stats.strokes}/${MAX_STROKES}`;
+    // Heat the HUD as the champion grows (mass above midpoint of band).
+    this.statsEl.classList.toggle("hot", mass >= 12 || stats.strokes >= 8);
+  }
+
+  /** Map logical canvas point -> Phaser stage coords for ink splash juice. */
+  private logicalToStage(pt: StrokePoint): { x: number; y: number } {
+    const frameLeft = (this.scale.width - DRAW_FRAME_SIZE) / 2;
+    const lx = pt[0] / CANVAS_LOGICAL_SIZE;
+    const ly = pt[1] / CANVAS_LOGICAL_SIZE;
+    return {
+      x: frameLeft + lx * DRAW_FRAME_SIZE,
+      y: DRAW_OVERLAY_TOP + ly * DRAW_FRAME_SIZE,
+    };
+  }
+
+  private onStrokeEnd(pt: StrokePoint): void {
+    const { x, y } = this.logicalToStage(pt);
+    inkSplashBurst(this, x, y, 7, COLORS.ink);
+    // Tiny secondary speck of blood ink on heavier strokes.
     const n = this.surface?.strokeCount ?? 0;
-    // The DOM #draw-overlay (game.css: top 110px, #draw-frame 260px tall,
-    // then toolbar + status) opaquely covers Phaser-canvas y=110..~460;
-    // anything drawn on the Phaser canvas in that band is invisible behind
-    // it. Render below the overlay's bottom edge so the live count is
-    // actually visible while the player is drawing.
-    this.strokesText = inkText(this, this.scale.width / 2, 490, `${n}/${MAX_STROKES} STROKES`, {
-      size: 5,
-      color: COLORS.inkSoft,
-      align: "center",
-    });
+    if (n >= 3) {
+      inkSplashBurst(this, x, y, 3, COLORS.blood);
+    }
+  }
+
+  private handleClear(): void {
+    paperRustle();
+    this.surface?.clear();
+    const btn = el<HTMLButtonElement>("draw-clear");
+    btn.classList.remove("ink-btn-snap");
+    // Force reflow so the snap animation restarts on rapid clears.
+    void btn.offsetWidth;
+    btn.classList.add("ink-btn-snap");
+    window.setTimeout(() => btn.classList.remove("ink-btn-snap"), 180);
+    // Soft center splash so the wipe feels physical.
+    const cx = this.scale.width / 2;
+    const cy = DRAW_OVERLAY_TOP + DRAW_FRAME_SIZE / 2;
+    inkSplashBurst(this, cx, cy, 5, COLORS.inkSoft);
+    if (this.statusEl) {
+      this.statusEl.textContent = "Wiped clean.";
+      window.setTimeout(() => {
+        if (this.statusEl?.textContent === "Wiped clean.") this.statusEl.textContent = "";
+      }, 500);
+    }
   }
 
   private async handleSubmit(): Promise<void> {
@@ -113,6 +163,7 @@ export class Draw extends Phaser.Scene {
 
     const cx = this.scale.width / 2;
     const previewY = 250;
+    const cam = this.cameras.main;
 
     // Title stamps in with a slight punch.
     const title = inkText(this, cx, 48, "YOUR FIGHTER", { size: 8, color: COLORS.ink, align: "center" });
@@ -170,8 +221,10 @@ export class Draw extends Phaser.Scene {
       ease: "Back.easeOut",
       onComplete: () => {
         stampThud();
+        cam.shake(140, 0.012);
         inkSplashBurst(this, cx, previewY, 16, COLORS.ink);
         inkSplashBurst(this, cx, previewY, 8, COLORS.blood);
+        confettiBurst(this, cx, previewY, 32);
         this.tweens.add({
           targets: personaLabel,
           alpha: 1,
@@ -218,7 +271,9 @@ export class Draw extends Phaser.Scene {
       ease: "Back.easeOut",
       onStart: () => {
         stampThud();
+        cam.shake(90, 0.007);
         inkSplashBurst(this, cx, 400, 10, COLORS.blood);
+        confettiBurst(this, cx, 400, 14);
       },
     });
 
@@ -306,6 +361,11 @@ export class Draw extends Phaser.Scene {
     el<HTMLButtonElement>("draw-clear").removeEventListener("click", this.clearHandler);
     el<HTMLButtonElement>("draw-submit").removeEventListener("click", this.submitHandler);
     el<HTMLButtonElement>("draw-submit").disabled = false;
+    el<HTMLButtonElement>("draw-clear").classList.remove("ink-btn-snap");
+    if (this.statsEl) {
+      this.statsEl.textContent = "";
+      this.statsEl.classList.remove("hot");
+    }
     this.surface?.destroy();
     this.surface = undefined;
   }

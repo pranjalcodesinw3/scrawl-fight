@@ -62,6 +62,22 @@ body {
   touch-action: none;
 }
 
+#draw-stats {
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #1c1a16;
+  text-align: center;
+  text-transform: uppercase;
+  transition: color 120ms ease, transform 120ms ease;
+}
+
+#draw-stats.hot {
+  color: #a8382b;
+  transform: scale(1.04);
+}
+
 #draw-toolbar {
   display: flex;
   gap: 16px;
@@ -77,6 +93,28 @@ body {
   color: #1c1a16;
   border-radius: 2px;
   cursor: pointer;
+  transition: transform 80ms ease, background-color 80ms ease;
+  touch-action: manipulation;
+}
+
+.ink-btn:active {
+  transform: scale(0.94);
+}
+
+.ink-btn.ink-btn-snap {
+  animation: ink-btn-snap 160ms ease-out;
+}
+
+@keyframes ink-btn-snap {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(0.9) rotate(-1deg);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .ink-btn.primary {

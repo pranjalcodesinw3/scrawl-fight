@@ -132,6 +132,48 @@ export function impactThwack(intensity = 0.5): void {
   }
 }
 
+/** Snappy paper rustle for clear / wipe. */
+export function paperRustle(): void {
+  const ac = ensureCtx();
+  if (!ac) return;
+  try {
+    const t0 = ac.currentTime;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuffer(ac, 0.12);
+    const filter = ac.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1800;
+    filter.Q.value = 0.7;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.09, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.04, t0 + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(ac.destination);
+    src.start(t0);
+    src.stop(t0 + 0.14);
+
+    // Brief low crinkle under the rustle.
+    const low = ac.createBufferSource();
+    low.buffer = noiseBuffer(ac, 0.08);
+    const lf = ac.createBiquadFilter();
+    lf.type = "lowpass";
+    lf.frequency.value = 400;
+    const lg = ac.createGain();
+    lg.gain.setValueAtTime(0.05, t0);
+    lg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08);
+    low.connect(lf);
+    lf.connect(lg);
+    lg.connect(ac.destination);
+    low.start(t0);
+    low.stop(t0 + 0.1);
+  } catch {
+    // ignore
+  }
+}
+
 /** Soft rising-falling crowd "ooh" when a fighter wins. */
 export function crowdOoh(): void {
   const ac = ensureCtx();

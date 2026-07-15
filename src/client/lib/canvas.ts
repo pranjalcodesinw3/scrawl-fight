@@ -7,11 +7,15 @@
 import type { DrawSubmission, Stroke, StrokePoint } from "../../shared/types";
 import {
   CANVAS_LOGICAL_SIZE,
+  MASS_MAX,
+  MASS_MIN,
   MAX_POINTS_PER_STROKE,
   MAX_STROKES,
   POINTER_SAMPLE_MS,
   RASTER_ALPHA_THRESHOLD,
   RASTER_SIZE,
+  REACH_MAX,
+  REACH_MIN,
   STROKE_WIDTH,
 } from "../../shared/constants";
 import { strokeScratch } from "./inkSfx";
@@ -19,6 +23,19 @@ import { strokeScratch } from "./inkSfx";
 function quantize(v: number): number {
   return Math.max(0, Math.min(CANVAS_LOGICAL_SIZE, Math.round(v)));
 }
+
+/** Live HUD estimate while the player is still drawing (not server authority). */
+export type LiveDrawStats = {
+  mass: number;
+  reach: number;
+  strokes: number;
+};
+
+export type DrawingSurfaceHooks = {
+  onChange?: () => void;
+  /** Fired when a stroke is committed; lastPoint is logical canvas coords. */
+  onStrokeEnd?: (lastPoint: StrokePoint) => void;
+};
 
 export class DrawingSurface {
   private readonly ctx: CanvasRenderingContext2D;
@@ -28,14 +45,21 @@ export class DrawingSurface {
   private lastScratchAt = 0;
   private drawing = false;
   private readonly onChange: (() => void) | undefined;
+  private readonly onStrokeEnd: ((lastPoint: StrokePoint) => void) | undefined;
 
-  constructor(private readonly canvas: HTMLCanvasElement, onChange?: () => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, hooks?: DrawingSurfaceHooks | (() => void)) {
     canvas.width = CANVAS_LOGICAL_SIZE;
     canvas.height = CANVAS_LOGICAL_SIZE;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("DrawingSurface: 2d context unavailable");
     this.ctx = ctx;
-    this.onChange = onChange;
+    if (typeof hooks === "function") {
+      this.onChange = hooks;
+      this.onStrokeEnd = undefined;
+    } else {
+      this.onChange = hooks?.onChange;
+      this.onStrokeEnd = hooks?.onStrokeEnd;
+    }
     this.paintBackground();
 
     canvas.addEventListener("pointerdown", this.handlePointerDown);
@@ -75,6 +99,68 @@ export class DrawingSurface {
 
   get atStrokeCap(): boolean {
     return this.strokes.length >= MAX_STROKES;
+  }
+
+  /**
+   * Client-side mass/reach estimate from stroke bounds (mirrors trace.ts
+   * area + max-radius heuristics, without the server mask pipeline).
+   * Pure display juice while drawing — server remains authority on submit.
+   */
+  estimateLiveStats(): LiveDrawStats {
+    const strokes = this.strokes;
+    if (strokes.length === 0) {
+      return { mass: 0, reach: 0, strokes: 0 };
+    }
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let sumX = 0;
+    let sumY = 0;
+    let n = 0;
+    let pathLen = 0;
+
+    for (const stroke of strokes) {
+      let prev: StrokePoint | null = null;
+      for (const pt of stroke) {
+        const [x, y] = pt;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+        sumX += x;
+        sumY += y;
+        n++;
+        if (prev) pathLen += Math.hypot(x - prev[0], y - prev[1]);
+        prev = pt;
+      }
+    }
+    if (n === 0) return { mass: 0, reach: 0, strokes: strokes.length };
+
+    // Mass ~ filled bbox area (+ light stroke-density bonus for thick doodles).
+    const bw = Math.max(1, maxX - minX);
+    const bh = Math.max(1, maxY - minY);
+    const canvasArea = CANVAS_LOGICAL_SIZE * CANVAS_LOGICAL_SIZE;
+    const areaNorm = Math.min(1, (bw * bh) / canvasArea);
+    const densityBonus = Math.min(0.15, pathLen / (CANVAS_LOGICAL_SIZE * 40));
+    const mass = MASS_MIN + (MASS_MAX - MASS_MIN) * Math.min(1, areaNorm + densityBonus);
+
+    // Reach ~ max distance from centroid of ink points.
+    const cx = sumX / n;
+    const cy = sumY / n;
+    let maxDist = 0;
+    for (const stroke of strokes) {
+      for (const [x, y] of stroke) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d > maxDist) maxDist = d;
+      }
+    }
+    const halfDiag = Math.hypot(CANVAS_LOGICAL_SIZE / 2, CANVAS_LOGICAL_SIZE / 2);
+    const reachNorm = halfDiag === 0 ? 0 : Math.min(1, maxDist / halfDiag);
+    const reach = REACH_MIN + (REACH_MAX - REACH_MIN) * reachNorm;
+
+    return { mass, reach, strokes: strokes.length };
   }
 
   private toLocalPoint(ev: PointerEvent): StrokePoint {
@@ -137,6 +223,7 @@ export class DrawingSurface {
     if (!this.drawing) return;
     this.drawing = false;
     if (this.canvas.hasPointerCapture(ev.pointerId)) this.canvas.releasePointerCapture(ev.pointerId);
+    let endedAt: StrokePoint | null = null;
     if (this.currentStroke && this.currentStroke.length >= 1) {
       // a tap with no movement still leaves a visible ink dot (spec: freehand strokes only)
       if (this.currentStroke.length === 1) {
@@ -146,9 +233,11 @@ export class DrawingSurface {
         this.ctx.fillStyle = "#1c1a16";
         this.ctx.fill();
       }
+      endedAt = this.currentStroke[this.currentStroke.length - 1] ?? null;
       this.strokes.push(this.currentStroke);
     }
     this.currentStroke = null;
+    if (endedAt) this.onStrokeEnd?.(endedAt);
     this.onChange?.();
   };
 

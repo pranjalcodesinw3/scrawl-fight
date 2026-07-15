@@ -167,3 +167,38 @@ export function inkSplashBurst(
     void blob;
   }
 }
+
+/**
+ * Confetti-style multi-color scrap burst for submit fanfare / victory stamp.
+ */
+export function confettiBurst(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  count = 28
+): void {
+  const palette = [COLORS.ink, COLORS.blood, COLORS.gold, COLORS.chalk, COLORS.paperShadow];
+  for (let i = 0; i < count; i++) {
+    const color = palette[i % palette.length]!;
+    const px = x + (Math.random() - 0.5) * 36;
+    const py = y + (Math.random() - 0.5) * 24;
+    const w = 3 + Math.random() * 6;
+    const h = 2 + Math.random() * 5;
+    const piece = scene.add
+      .rectangle(px, py, w, h, color, 0.95)
+      .setRotation(Math.random() * Math.PI)
+      .setDepth(40);
+    const driftX = (Math.random() - 0.5) * 180;
+    const driftY = 40 + Math.random() * 140;
+    scene.tweens.add({
+      targets: piece,
+      x: px + driftX,
+      y: py + driftY,
+      rotation: piece.rotation + (Math.random() - 0.5) * 5,
+      alpha: 0,
+      duration: 550 + Math.random() * 450,
+      ease: "Cubic.easeOut",
+      onComplete: () => piece.destroy(),
+    });
+  }
+}
