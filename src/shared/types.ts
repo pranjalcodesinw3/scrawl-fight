@@ -132,4 +132,8 @@ export interface InitResponse {
   champion?: Fighter;
   latestBracketDate?: string;
   rosterSize: number;
+  /** Live Reddit identity when logged in. */
+  crest?: import("./crest").SnooCrest;
+  /** Champion owner's crest when available. */
+  championCrest?: import("./crest").SnooCrest;
 }

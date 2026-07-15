@@ -6,6 +6,8 @@
 import { requestExpandedMode } from '@devvit/web/client';
 import { setInkText, renderInkSVG } from './lib/splashFont';
 import type { InitApiResponse } from '../shared/api';
+import { crestChipHtml, friendChallengeHtml, wireFriendChallenge } from './lib/crestUi';
+import { fallbackCrest } from '../shared/crest';
 
 const startButton = document.getElementById('start-button') as HTMLButtonElement;
 
@@ -27,7 +29,10 @@ void (async () => {
     if (!res.ok) return;
     const data = (await res.json()) as InitApiResponse;
     if (data.champion) {
-      setInkText(document.getElementById('champion-line')!, `CHAMPION: ${data.champion.nickname}`, {
+      const champTitle = data.championCrest
+        ? `CHAMPION: u/${data.championCrest.username} (${data.championCrest.renownLabel})`
+        : `CHAMPION: ${data.champion.nickname}`;
+      setInkText(document.getElementById('champion-line')!, champTitle, {
         size: 4,
         color: '#a8382b',
       });
@@ -48,6 +53,24 @@ void (async () => {
       rosterEl.appendChild(prefix);
       rosterEl.appendChild(countWrap);
       rosterEl.appendChild(suffix);
+    }
+
+    const crestSlot = document.getElementById('crest-slot');
+    const friendSlot = document.getElementById('friend-slot');
+    if (data.username && crestSlot) {
+      const crest = data.crest ?? fallbackCrest(data.username);
+      crestSlot.innerHTML = crestChipHtml(crest);
+      crestSlot.hidden = false;
+      if (friendSlot) {
+        friendSlot.innerHTML = friendChallengeHtml('ink_rival');
+        friendSlot.hidden = false;
+        wireFriendChallenge(friendSlot, {
+          game: 'SCRAWL BRAWL',
+          challenger: data.username,
+          hookFor: (target) =>
+            `Draw a fighter tonight and spar me. ${crest.renownLabel} ink vs u/${target}. Winner owns the feed.`,
+        });
+      }
     }
   } catch {
     // splash stays usable with no champion/roster line if this fails

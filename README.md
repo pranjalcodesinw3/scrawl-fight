@@ -1,30 +1,95 @@
-## Devvit Phaser Starter
+# SCRAWL BRAWL
 
-A starter to build web applications on Reddit's developer platform
+**Draw a fighter. Its ink becomes its physics body. It brawls in tonight's tournament.**
 
-- [Devvit](https://developers.reddit.com/): A way to build and deploy immersive games on Reddit
-- [Vite](https://vite.dev/): For compiling the webView
-- [Phaser](https://phaser.io/): 2D game engine
-- [Hono](https://hono.dev/): For backend logic
-- [TypeScript](https://www.typescriptlang.org/): For type safety
+Devvit package name: **`scrawl-brawl-game`**
 
-## Getting Started
+User-drawn outlines become Matter bodies (`fromVertices` + poly-decomp). Nightly brackets run headless on the server; the client **re-simulates** the same seeded fight in Phaser Matter for live playback, with lerp fallback if live init fails.
 
-> Make sure you have Node 22 downloaded on your machine before running!
+## Play loop
 
-1. Run `npm create devvit@latest --template=phaser`
-2. Go through the installation wizard. You will need to create a Reddit account and connect it to Reddit developers
-3. Copy the command on the success page into your terminal
+1. **Draw** a champion on the paper canvas (stroke limits enforced).
+2. Server traces ink → collider vertices + stats (mass, reach, stamina, crit).
+3. Fighter enters **tonight's roster**.
+4. **Nightly job** runs the bracket (sumo-push physics).
+5. Morning: browse rounds, tap matches, watch **live Matter** (or packed replay) and trash-talk in comments.
+
+## Stack
+
+| Layer | Tech |
+|-------|------|
+| Client | Phaser 4.2 scenes, optional Matter live re-sim, DOM draw overlay |
+| Server | Hono, Redis, headless Matter brawl, nightly scheduler |
+| Shared | `fightSim.ts` used by server and client for deterministic ticks |
+
+## Setup
+
+```bash
+cd apps/scrawl-brawl
+npm install
+npx devvit login
+```
+
+Node **>= 22.2** required.
+
+## Develop and deploy
+
+```bash
+npm run type-check
+npm run build
+npm run test:brawl
+npm run dev
+npx devvit upload
+```
+
+## Project layout
+
+```
+src/
+  client/
+    scenes/         # Boot, Home, Draw, Bracket, Replay
+    lib/            # canvas draw surface, fighterInk, liveFight, replayPlayer, textures, inkSfx
+  server/
+    core/           # brawlSim re-export, nightlyJob, redis, moderation
+    routes/
+  shared/
+    fightSim.ts     # shared Matter fight core
+    trace.ts        # marching squares / simplify pipeline
+    replayCodec.ts
+public/assets/      # paper bg, logo, ink sheet flourishes
+tools/test-brawl.ts
+```
+
+## Phaser and physics
+
+- **Authority:** server `simulateFight` packs frames for storage and results
+- **Spectacle:** client `LiveMatterFight` re-runs with the same seed and fighter verts
+- **Draw celebration:** short mini-spar Matter bounce after submit
+- UI scenes stay ink-on-paper (bracket silhouettes, stamp fanfare)
+
+## Tests
+
+```bash
+npm run test:brawl
+npm run type-check
+npm run lint
+```
+
+## Spec
+
+[../../specs/SCRAWL-BRAWL-SPEC.md](../../specs/SCRAWL-BRAWL-SPEC.md)
 
 ## Commands
 
-- `npm run dev`: Starts a development server where you can develop your application live on Reddit.
-- `npm run build`: Builds your client and server projects
-- `npm run deploy`: Uploads a new version of your app
-- `npm run launch`: Publishes your app for review
-- `npm run login`: Logs your CLI into Reddit
-- `npm run type-check`: Type checks, lints, and prettifies your app
+| Script | Description |
+|--------|-------------|
+| `npm run build` | Vite build |
+| `npm run type-check` | TypeScript |
+| `npm run test:brawl` | Fight sim / codec tests |
+| `npm run dev` | Playtest |
+| `npm run deploy` | Upload path (see package.json) |
+| `npm run launch` | Deploy + publish |
 
-## Credits
+## License
 
-Thanks to the Phaser team for [providing a great template](https://github.com/phaserjs/template-vite-ts)!
+BSD-3-Clause. Scaffolded from the official Devvit Phaser template.
