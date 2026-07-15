@@ -1,0 +1,180 @@
+/**
+ * SCRAWL BRAWL — the spec §10 endpoints. Tracing/stat derivation and
+ * moderation gating are server-authoritative; the client never uploads a
+ * finished fighter, only raw strokes + a raster mask.
+ */
+import { Hono } from "hono";
+import type { Context as HonoContext } from "hono";
+import { randomUUID } from "node:crypto";
+import { context, reddit } from "@devvit/web/server";
+import type { DrawSubmission, Fighter } from "../../shared/types";
+import { hashString } from "../../shared/rng";
+import { traceToVertices } from "../../shared/trace";
+import { MAX_DRAW_PAYLOAD_BYTES, RASTER_SIZE } from "../../shared/constants";
+import { heuristicFilter, unpackMask, validateSubmissionShape } from "../core/moderation";
+import { critChanceFromStrokes } from "../core/stats";
+import {
+  addPending,
+  getBracket,
+  getChampionId,
+  getFightersBulk,
+  getFighter,
+  getFightReplay,
+  getLatestBracketDate,
+  hasSubmittedToday,
+  markSubmittedToday,
+  rosterSize,
+  saveFighter,
+} from "../core/redis";
+
+export const api = new Hono();
+
+function reject(c: HonoContext, reason: string, status: 422 | 400 | 401 | 404 = 422) {
+  return c.json({ ok: false, reason }, status);
+}
+
+async function requireUsername(): Promise<string | undefined> {
+  if (context.username) return context.username;
+  try {
+    const u = await reddit.getCurrentUsername();
+    return u ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/init — bootstrap for splash.html + game.html
+// ---------------------------------------------------------------------------
+
+api.get("/init", async (c) => {
+  const username = (await requireUsername()) ?? null;
+  const [championId, latestBracketDate, roster] = await Promise.all([
+    getChampionId(),
+    getLatestBracketDate(),
+    rosterSize(),
+  ]);
+  const champion = championId ? await getFighter(championId) : undefined;
+  const submittedToday = username ? await hasSubmittedToday(username) : false;
+
+  return c.json({
+    username,
+    hasSubmittedToday: submittedToday,
+    ...(champion ? { champion } : {}),
+    ...(latestBracketDate ? { latestBracketDate } : {}),
+    rosterSize: roster,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/draw — trace, derive stats, enqueue for moderation (spec §4-§8)
+// ---------------------------------------------------------------------------
+
+api.post("/draw", async (c) => {
+  const username = await requireUsername();
+  if (!username) return reject(c, "UNAUTHENTICATED", 401);
+
+  const raw = await c.req.text();
+  if (raw.length > MAX_DRAW_PAYLOAD_BYTES) return reject(c, "PAYLOAD_TOO_LARGE");
+
+  let body: DrawSubmission;
+  try {
+    body = JSON.parse(raw) as DrawSubmission;
+  } catch {
+    return reject(c, "BAD_JSON", 400);
+  }
+
+  const shapeCheck = validateSubmissionShape(body);
+  if (!shapeCheck.ok) return reject(c, shapeCheck.reason);
+
+  if (await hasSubmittedToday(username)) return reject(c, "ALREADY_SUBMITTED_TODAY");
+
+  const mask = unpackMask(body.mask, RASTER_SIZE, RASTER_SIZE);
+  const heuristicCheck = heuristicFilter(mask, RASTER_SIZE, RASTER_SIZE);
+  if (!heuristicCheck.ok) return reject(c, heuristicCheck.reason);
+
+  const strokeCount = body.strokes.length;
+  const traced = traceToVertices(mask, RASTER_SIZE, RASTER_SIZE, strokeCount);
+  const critChance = critChanceFromStrokes(strokeCount);
+
+  const drawingId = `d_${randomUUID()}`;
+  const fighter: Fighter = {
+    drawingId,
+    userId: username,
+    nickname: `${username}-${drawingId.slice(-4)}`,
+    vertices: traced.vertices,
+    stats: {
+      mass: traced.mass,
+      reach: traced.reach,
+      staminaCap: traced.stamina,
+      critChance,
+    },
+    strokeCount,
+    wins: 0,
+    losses: 0,
+    createdAt: Date.now(),
+  };
+
+  await saveFighter(fighter);
+  await markSubmittedToday(username);
+  await addPending({
+    drawingId,
+    userId: username,
+    submittedAt: fighter.createdAt,
+    strokeCount,
+    rasterHash: String(hashString(body.mask)),
+  });
+
+  return c.json({ ok: true, drawingId, fighter, pendingReview: true });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/fighter/:drawingId
+// ---------------------------------------------------------------------------
+
+api.get("/fighter/:drawingId", async (c) => {
+  const id = c.req.param("drawingId");
+  const fighter = await getFighter(id);
+  if (!fighter) return reject(c, "FIGHTER_NOT_FOUND", 404);
+  return c.json({ ok: true, fighter });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/bracket/:date  ("latest" resolves to the most recent bracket)
+// ---------------------------------------------------------------------------
+
+api.get("/bracket/:date", async (c) => {
+  const param = c.req.param("date");
+  const date = param === "latest" ? await getLatestBracketDate() : param;
+  if (!date) return reject(c, "NO_BRACKET_YET", 404);
+
+  const bracket = await getBracket(date);
+  if (!bracket) return reject(c, "BRACKET_NOT_FOUND", 404);
+
+  const ids = new Set<string>();
+  for (const round of bracket.rounds) {
+    for (const m of round) {
+      if (m.fighterA) ids.add(m.fighterA);
+      if (m.fighterB) ids.add(m.fighterB);
+      if (m.winner) ids.add(m.winner);
+    }
+  }
+  const fighters = await getFightersBulk(Array.from(ids));
+
+  return c.json({ ok: true, bracket, fighters });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/replay/:matchId
+// ---------------------------------------------------------------------------
+
+api.get("/replay/:matchId", async (c) => {
+  const matchId = c.req.param("matchId");
+  const replay = await getFightReplay(matchId);
+  if (!replay) return reject(c, "REPLAY_NOT_FOUND", 404);
+
+  const [fighterA, fighterB] = await Promise.all([getFighter(replay.fighterA), getFighter(replay.fighterB)]);
+  if (!fighterA || !fighterB) return reject(c, "FIGHTER_NOT_FOUND", 404);
+
+  return c.json({ ok: true, replay, fighterA, fighterB });
+});

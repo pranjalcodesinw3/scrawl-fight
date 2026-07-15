@@ -1,0 +1,38 @@
+/**
+ * SCRAWL BRAWL — BootScene: build the procedural ink/paper texture atlas,
+ * hydrate from GET /api/init, then hand off to Home.
+ */
+import * as Phaser from "phaser";
+import { buildTextures } from "../lib/textures";
+import { api } from "../lib/net";
+import type { HomeData } from "./Home";
+
+export class Boot extends Phaser.Scene {
+  constructor() {
+    super("Boot");
+  }
+
+  async create(): Promise<void> {
+    buildTextures(this);
+
+    let data: HomeData = {
+      username: null,
+      hasSubmittedToday: false,
+      rosterSize: 0,
+    };
+    try {
+      const init = await api.init();
+      data = {
+        username: init.username,
+        hasSubmittedToday: init.hasSubmittedToday,
+        rosterSize: init.rosterSize,
+        ...(init.champion ? { champion: init.champion } : {}),
+        ...(init.latestBracketDate ? { latestBracketDate: init.latestBracketDate } : {}),
+      };
+    } catch (err) {
+      console.error("[Boot] init failed:", err);
+    }
+
+    this.scene.start("Home", data);
+  }
+}
