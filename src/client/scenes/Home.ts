@@ -1,0 +1,146 @@
+/**
+ * SCRAWL BRAWL — Home: champion banner, roster size, and the two ways in:
+ * draw tonight's fighter, or watch the latest bracket. Hook copy pivots on
+ * whether a champ exists; last scrawl ink preview keeps the doodle present.
+ */
+import * as Phaser from "phaser";
+import type { Fighter } from "../../shared/types";
+import { COLORS } from "../lib/palette";
+import { inkText } from "../lib/inkFont";
+import { fighterSilhouette, fighterSilhouetteFrom, loadLastFighter } from "../lib/fighterInk";
+import type { DrawData } from "./Draw";
+
+export interface HomeData {
+  username: string | null;
+  hasSubmittedToday: boolean;
+  rosterSize: number;
+  champion?: Fighter;
+  latestBracketDate?: string;
+}
+
+function inkButton(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  enabled: boolean,
+  onTap: () => void
+): Phaser.GameObjects.Container {
+  const container = scene.add.container(x, y);
+  const bg = scene.add.rectangle(0, 0, w, h, enabled ? COLORS.ink : COLORS.paperShadow, enabled ? 1 : 0.6);
+  bg.setStrokeStyle(3, COLORS.ink, 1);
+  container.add(bg);
+  const text = inkText(scene, -w / 2 + 14, -3, label, { size: 6, color: enabled ? COLORS.paper : COLORS.inkSoft });
+  container.add(text);
+  if (enabled) {
+    bg.setInteractive({ useHandCursor: true });
+    bg.on("pointerdown", onTap);
+  }
+  return container;
+}
+
+export class Home extends Phaser.Scene {
+  constructor() {
+    super("Home");
+  }
+
+  create(data: HomeData): void {
+    this.add.image(0, 0, "tex-paper").setOrigin(0, 0);
+
+    inkText(this, this.scale.width / 2, 72, "SCRAWL BRAWL", { size: 11, color: COLORS.ink, align: "center" });
+
+    // Hook line: champion defense vs first-scrawl pitch.
+    const hookClean = data.champion ? "YOUR CHAMP DEFENDS TONIGHT" : "DRAW A FIGHTER - INK BECOMES ITS BODY";
+    inkText(this, this.scale.width / 2, 112, hookClean, {
+      size: 4.5,
+      color: data.champion ? COLORS.blood : COLORS.inkSoft,
+      align: "center",
+    });
+
+    const champ = data.champion;
+    const bannerY = 200;
+    this.add.rectangle(this.scale.width / 2, bannerY, 340, 100, COLORS.paperShadow, 0.9).setStrokeStyle(2, COLORS.chalk);
+    if (champ) {
+      // Champ ink silhouette left of the nameplate.
+      fighterSilhouetteFrom(this, champ, this.scale.width / 2 - 120, bannerY, {
+        size: 52,
+        winner: true,
+        winnerColor: COLORS.gold,
+        fill: COLORS.ink,
+      });
+      inkText(this, this.scale.width / 2 + 30, bannerY - 28, "DEFENDING CHAMPION", {
+        size: 4.5,
+        color: COLORS.blood,
+        align: "center",
+      });
+      inkText(this, this.scale.width / 2 + 30, bannerY + 2, champ.nickname.slice(0, 18), {
+        size: 5.5,
+        color: COLORS.ink,
+        align: "center",
+      });
+      inkText(this, this.scale.width / 2 + 30, bannerY + 28, `${champ.wins}-${champ.losses}`, {
+        size: 5,
+        color: COLORS.inkSoft,
+        align: "center",
+      });
+    } else {
+      inkText(this, this.scale.width / 2, bannerY, "NO CHAMPION YET - BE THE FIRST", {
+        size: 5,
+        color: COLORS.inkSoft,
+        align: "center",
+      });
+    }
+
+    // Last fighter mini preview (client-side snap after a successful draw).
+    const last = loadLastFighter();
+    if (last) {
+      const lastY = 300;
+      this.add
+        .rectangle(this.scale.width / 2, lastY, 340, 64, COLORS.paperShadow, 0.55)
+        .setStrokeStyle(1.5, COLORS.chalk, 0.6);
+      fighterSilhouette(this, last.vertices, this.scale.width / 2 - 120, lastY, {
+        size: 40,
+        fill: COLORS.ink,
+        stroke: COLORS.blood,
+        strokeWidth: 2,
+      });
+      inkText(this, this.scale.width / 2 + 20, lastY - 14, "YOUR LAST SCRAWL", {
+        size: 4,
+        color: COLORS.inkSoft,
+        align: "center",
+      });
+      inkText(this, this.scale.width / 2 + 20, lastY + 10, last.nickname.slice(0, 18), {
+        size: 5,
+        color: COLORS.ink,
+        align: "center",
+      });
+    }
+
+    const rosterY = last ? 360 : 300;
+    inkText(this, this.scale.width / 2, rosterY, `${data.rosterSize} SCRAWLS READY FOR TONIGHT`, {
+      size: 5,
+      color: COLORS.inkSoft,
+      align: "center",
+    });
+
+    const drawY = last ? 430 : 400;
+    const drawLabel = data.hasSubmittedToday ? "ALREADY BRAWLING TONIGHT" : "DRAW YOUR FIGHTER";
+    inkButton(this, this.scale.width / 2, drawY, 300, 56, drawLabel, !data.hasSubmittedToday, () => {
+      const drawData: DrawData = { username: data.username };
+      this.scene.start("Draw", drawData);
+    });
+
+    const hasBracket = !!data.latestBracketDate;
+    inkButton(this, this.scale.width / 2, drawY + 80, 300, 56, hasBracket ? "VIEW LATEST BRACKET" : "NO BRACKET YET", hasBracket, () => {
+      this.scene.start("Bracket", { date: data.latestBracketDate ?? "latest" });
+    });
+
+    inkText(this, this.scale.width / 2, this.scale.height - 30, "1-BIT INK ONLY - NO TEXT TOOL - ONE SCRAWL A DAY", {
+      size: 4,
+      color: COLORS.inkSoft,
+      align: "center",
+    });
+  }
+}

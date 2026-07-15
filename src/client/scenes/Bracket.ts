@@ -1,0 +1,202 @@
+/**
+ * SCRAWL BRAWL — Bracket: one round per screen (no scrolling), paged with
+ * prev/next. Each match row shows ink silhouettes of both fighters so the
+ * doodles (the product) are visible, not just nicknames. Tap opens replay.
+ */
+import * as Phaser from "phaser";
+import type { Bracket as BracketData, BracketMatch, Fighter } from "../../shared/types";
+import { api } from "../lib/net";
+import { isApiError } from "../../shared/api";
+import { COLORS } from "../lib/palette";
+import { inkText, inkTextWidth } from "../lib/inkFont";
+import { fighterSilhouetteFrom } from "../lib/fighterInk";
+import type { ReplayData } from "./Replay";
+
+export interface BracketSceneData {
+  date: string;
+}
+
+/** Usable vertical band for match rows (title + nav above, back btn below). */
+const ROW_BAND_TOP = 128;
+const ROW_BAND_BOTTOM = 760;
+const ROW_WIDTH = 348;
+const INK_SIZE = 34;
+
+function nameOf(fighters: Record<string, Fighter>, id: string | undefined): string {
+  if (!id) return "-";
+  const f = fighters[id];
+  return f ? f.nickname.slice(0, 12) : id.slice(-6);
+}
+
+export class Bracket extends Phaser.Scene {
+  private bracket: BracketData | undefined;
+  private fighters: Record<string, Fighter> = {};
+  private roundIndex = 0;
+  private rowLayer: Phaser.GameObjects.Container | undefined;
+
+  constructor() {
+    super("Bracket");
+  }
+
+  async create(data: BracketSceneData): Promise<void> {
+    this.add.image(0, 0, "tex-paper").setOrigin(0, 0);
+    inkText(this, this.scale.width / 2, 36, "TONIGHT'S BRACKET", { size: 8, color: COLORS.ink, align: "center" });
+
+    const res = await api.bracket(data.date);
+    if (isApiError(res)) {
+      inkText(this, this.scale.width / 2, 200, "NO BRACKET AVAILABLE YET", { size: 6, color: COLORS.inkSoft, align: "center" });
+      this.addBackButton();
+      return;
+    }
+    this.bracket = res.bracket;
+    this.fighters = res.fighters;
+    this.roundIndex = this.bracket.rounds.length - 1; // land on the final by default
+
+    this.renderNav();
+    this.renderRound();
+    this.addBackButton();
+  }
+
+  private renderNav(): void {
+    if (!this.bracket) return;
+    const total = this.bracket.rounds.length;
+    inkText(this, this.scale.width / 2, 78, `ROUND ${this.roundIndex + 1} OF ${total}`, {
+      size: 5.5,
+      color: COLORS.inkSoft,
+      align: "center",
+    });
+
+    const prev = this.add.rectangle(44, 80, 52, 44, COLORS.ink, this.roundIndex > 0 ? 1 : 0.3).setStrokeStyle(2, COLORS.ink);
+    inkText(this, 30, 70, "<", { size: 7, color: COLORS.paper });
+    if (this.roundIndex > 0) {
+      prev.setInteractive({ useHandCursor: true }).on("pointerdown", () => {
+        this.roundIndex--;
+        this.refresh();
+      });
+    }
+
+    const next = this.add
+      .rectangle(this.scale.width - 44, 80, 52, 44, COLORS.ink, this.roundIndex < total - 1 ? 1 : 0.3)
+      .setStrokeStyle(2, COLORS.ink);
+    inkText(this, this.scale.width - 58, 70, ">", { size: 7, color: COLORS.paper });
+    if (this.roundIndex < total - 1) {
+      next.setInteractive({ useHandCursor: true }).on("pointerdown", () => {
+        this.roundIndex++;
+        this.refresh();
+      });
+    }
+  }
+
+  private refresh(): void {
+    this.children.removeAll(true);
+    this.add.image(0, 0, "tex-paper").setOrigin(0, 0);
+    inkText(this, this.scale.width / 2, 36, "TONIGHT'S BRACKET", { size: 8, color: COLORS.ink, align: "center" });
+    this.renderNav();
+    this.renderRound();
+    this.addBackButton();
+  }
+
+  private renderRound(): void {
+    if (!this.bracket) return;
+    const round = this.bracket.rounds[this.roundIndex];
+    if (!round) return;
+    this.rowLayer?.destroy();
+    this.rowLayer = this.add.container(0, 0);
+
+    const n = Math.max(round.length, 1);
+    const bandH = ROW_BAND_BOTTOM - ROW_BAND_TOP;
+    // Fit every match of this round on one 390x844 screen, no scroll.
+    const rowH = Math.min(78, Math.floor(bandH / n));
+    const inkSize = Math.max(22, Math.min(INK_SIZE, rowH - 18));
+
+    round.forEach((match, i) => {
+      const y = ROW_BAND_TOP + rowH * i + rowH / 2;
+      const row = this.buildRow(match, y, rowH - 6, inkSize);
+      this.rowLayer?.add(row);
+    });
+  }
+
+  private buildRow(match: BracketMatch, y: number, rowH: number, inkSize: number): Phaser.GameObjects.Container {
+    const container = this.add.container(this.scale.width / 2, y);
+    const bg = this.add.rectangle(0, 0, ROW_WIDTH, rowH, COLORS.paperShadow, 0.85).setStrokeStyle(2, COLORS.chalk);
+    container.add(bg);
+
+    if (match.bye) {
+      const survivorId = match.winner ?? match.fighterA ?? match.fighterB;
+      const survivor = this.fighters[survivorId ?? ""];
+      const ink = fighterSilhouetteFrom(this, survivor, -ROW_WIDTH / 2 + 28, 0, {
+        size: inkSize,
+        winner: true,
+        winnerColor: COLORS.gold,
+      });
+      container.add(ink);
+      const label = inkText(this, -ROW_WIDTH / 2 + 52, -6, `${nameOf(this.fighters, survivorId)} - BYE`, {
+        size: 4.5,
+        color: COLORS.inkSoft,
+      });
+      container.add(label);
+      return container;
+    }
+
+    const a = this.fighters[match.fighterA ?? ""];
+    const b = this.fighters[match.fighterB ?? ""];
+    const aWins = match.winner === match.fighterA;
+    const bWins = match.winner === match.fighterB;
+    const aColor = aWins ? COLORS.blood : COLORS.ink;
+    const bColor = bWins ? COLORS.blood : COLORS.ink;
+
+    // Layout: [inkA] nameA   VS   nameB [inkB]
+    const leftInkX = -ROW_WIDTH / 2 + 26;
+    const rightInkX = ROW_WIDTH / 2 - 26;
+    const nameSize = 4;
+    const aName = nameOf(this.fighters, match.fighterA);
+    const bName = nameOf(this.fighters, match.fighterB);
+
+    container.add(
+      fighterSilhouetteFrom(this, a, leftInkX, 0, {
+        size: inkSize,
+        fill: COLORS.ink,
+        winner: aWins,
+        winnerColor: COLORS.blood,
+      })
+    );
+    container.add(
+      inkText(this, leftInkX + inkSize * 0.55 + 4, -6, aName, {
+        size: nameSize,
+        color: aColor,
+      })
+    );
+
+    container.add(inkText(this, 0, -6, "VS", { size: 4.5, color: COLORS.inkSoft, align: "center" }));
+
+    container.add(
+      fighterSilhouetteFrom(this, b, rightInkX, 0, {
+        size: inkSize,
+        fill: COLORS.ink,
+        winner: bWins,
+        winnerColor: COLORS.blood,
+      })
+    );
+    const bNameW = inkTextWidth(bName, nameSize);
+    container.add(
+      inkText(this, rightInkX - inkSize * 0.55 - 4 - bNameW, -6, bName, {
+        size: nameSize,
+        color: bColor,
+      })
+    );
+
+    if (match.replayId) {
+      bg.setInteractive({ useHandCursor: true }).on("pointerdown", () => {
+        const replayData: ReplayData = { matchId: match.replayId! };
+        this.scene.start("Replay", replayData);
+      });
+    }
+    return container;
+  }
+
+  private addBackButton(): void {
+    const btn = this.add.rectangle(this.scale.width / 2, this.scale.height - 42, 220, 48, COLORS.ink, 1).setStrokeStyle(3, COLORS.ink);
+    inkText(this, this.scale.width / 2 - 75, this.scale.height - 45, "BACK HOME", { size: 5.5, color: COLORS.paper });
+    btn.setInteractive({ useHandCursor: true }).on("pointerdown", () => this.scene.start("Boot"));
+  }
+}
