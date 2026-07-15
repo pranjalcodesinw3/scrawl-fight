@@ -25,7 +25,7 @@
     "items": [
       {
         "label": "Create a new post",
-        "description": "Post a fresh Scrawl Brawl arena",
+        "description": "Post a fresh Scroll Fighter arena",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"

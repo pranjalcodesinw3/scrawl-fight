@@ -5,23 +5,22 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-device, user-scalable=0"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
     />
-    <title>Scrawl Brawl</title>
+    <title>Scroll Fighter</title>
   </head>
   <body class="app">
     <div class="paper-wash" aria-hidden="true"></div>
     <div class="card">
-      <div class="ring"></div>
-      <img class="logo" src="assets/logo.png" width="112" height="112" alt="Scrawl Brawl" />
-      <div class="title" id="title-ink"></div>
-      <div class="tagline" id="tagline-ink"></div>
-      <div class="roster" id="roster-line" aria-live="polite"></div>
+      <img class="logo" src="assets/logo.png" width="72" height="72" alt="" />
+      <h1 class="title-text">SCROLL FIGHTER</h1>
+      <p class="tagline-text">Draw a fighter. It brawls tonight.</p>
+      <p class="roster" id="roster-line" aria-live="polite"></p>
       <div class="champ-ink" id="champ-ink" hidden aria-hidden="true"></div>
-      <div class="champion" id="champion-line"></div>
+      <p class="champion" id="champion-line"></p>
       <div class="crest-slot" id="crest-slot" hidden></div>
       <div class="friend-slot" id="friend-slot" hidden></div>
-      <button class="start-button" id="start-button" aria-label="Tap to brawl"></button>
+      <button type="button" class="start-button" id="start-button">TAP TO BRAWL</button>
     </div>
   </body>
   <script type="module" src="splash.ts"></script>

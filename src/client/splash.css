@@ -10,175 +10,267 @@ body {
   overflow: hidden;
 }
 
-/* Ink-paper splash: rich bg.jpg with soft cream wash so glyphs stay readable. */
 .app {
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: stretch;
   height: 100vh;
+  width: 100vw;
   position: relative;
   background-color: #f3e9d2;
   background-image: url("assets/bg.jpg");
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+  font-family: ui-monospace, "Courier New", monospace;
+  color: #1c1a16;
 }
 
 .paper-wash {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(243, 233, 210, 0.72) 0%, rgba(255, 255, 255, 0.38) 45%, rgba(243, 233, 210, 0.78) 100%),
-    radial-gradient(circle at 20% 20%, rgba(0, 0, 0, 0.04) 0, transparent 42%),
-    radial-gradient(circle at 80% 70%, rgba(0, 0, 0, 0.04) 0, transparent 42%);
+  background: linear-gradient(
+    180deg,
+    rgba(243, 233, 210, 0.82) 0%,
+    rgba(255, 255, 255, 0.45) 45%,
+    rgba(243, 233, 210, 0.88) 100%
+  );
   z-index: 0;
 }
 
 .card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 8px;
   text-align: center;
-  padding: 24px;
-  position: relative;
-  z-index: 1;
+  padding: 14px 16px 18px;
+  overflow: hidden;
 }
 
 .logo {
-  width: 112px;
-  height: 112px;
+  width: 64px;
+  height: 64px;
   object-fit: contain;
-  display: block;
-  margin-top: 8px;
-  filter: drop-shadow(0 2px 0 rgba(28, 26, 22, 0.12));
+  flex-shrink: 0;
   border-radius: 4px;
+  border: 2px solid #1c1a16;
+  background: rgba(255, 252, 242, 0.7);
 }
 
-.ring {
-  position: absolute;
-  top: -18px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 220px;
-  height: 220px;
-  border: 4px solid #2f2b23;
-  border-radius: 50%;
-  opacity: 0.16;
-  pointer-events: none;
+/* Readable title: no giant ink SVG that overflowed the feed (~900px wide) */
+.title-text {
+  font-size: clamp(22px, 7vw, 28px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  color: #1c1a16;
+  text-transform: uppercase;
+  max-width: 100%;
 }
 
-.title {
-  margin-top: 4px;
-  display: flex;
-  justify-content: center;
-}
-
-.tagline {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
+.tagline-text {
+  font-size: clamp(13px, 3.6vw, 15px);
+  line-height: 1.3;
+  color: #3a352b;
+  max-width: 100%;
+  font-weight: 600;
 }
 
 .champion {
-  min-height: 20px;
-  display: flex;
-  justify-content: center;
+  min-height: 18px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #a8382b;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 4px;
 }
 
 .roster {
-  min-height: 22px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-}
-
-.roster.pulse .roster-count {
-  display: inline-block;
-  animation: roster-pulse 1.1s ease-in-out infinite;
-  color: #a8382b;
+  min-height: 18px;
+  font-size: 12px;
   font-weight: 700;
+  color: #3a352b;
+  letter-spacing: 0.04em;
 }
 
-@keyframes roster-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scale(1.18);
-    opacity: 1;
-  }
+.roster .roster-count {
+  color: #a8382b;
+  font-size: 1.15em;
+}
+
+.champ-ink {
+  flex-shrink: 0;
+}
+
+.champ-ink svg {
+  max-width: 72px;
+  height: auto;
 }
 
 .start-button {
-  margin-top: 12px;
+  margin-top: 8px;
+  width: min(100%, 280px);
+  min-height: 48px;
   background-color: #1c1a16;
+  color: #f3e9d2;
   border: none;
-  padding: 14px 28px;
-  border-radius: 2px;
+  padding: 14px 22px;
+  border-radius: 4px;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 0 0 2px rgba(28, 26, 22, 0.15);
+  animation: ctaPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ctaPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
 }
 
 .start-button:active {
   background-color: #3a352b;
+  animation: none;
+  transform: scale(0.98);
 }
 
-/* --- SnooCrest + friend challenge --- */
-.crest-slot, .friend-slot { margin: 8px 0; width: 100%; }
+.crest-slot,
+.friend-slot {
+  margin: 2px 0;
+  width: 100%;
+  max-width: 320px;
+  flex-shrink: 0;
+}
+
 .crest-chip {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 10px; border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
   border: 1px solid rgba(43, 34, 51, 0.28);
-  background: rgba(255, 252, 242, 0.9);
+  background: rgba(255, 252, 242, 0.92);
   max-width: 100%;
 }
-.crest-chip--legend { border-color: #c9a227; box-shadow: 0 0 0 1px rgba(201, 162, 39, 0.4); }
-.crest-chip--veteran { border-color: #6b8fbf; }
-.crest-chip--regular { border-color: #6b8f71; }
-.crest-face { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: #2b2233; }
+
+.crest-chip--legend {
+  border-color: #c9a227;
+}
+.crest-chip--veteran {
+  border-color: #6b8fbf;
+}
+.crest-chip--regular {
+  border-color: #6b8f71;
+}
+
+.crest-face {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #2b2233;
+}
+
 .crest-face--fallback {
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 10px; color: #f4ecd6; font-weight: 700;
-}
-.crest-meta { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-.crest-user { font-size: 12px; font-weight: 700; color: #2b2233; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: system-ui, sans-serif; }
-.crest-renown { font-size: 10px; color: #5c5348; font-family: system-ui, sans-serif; }
-.friend-challenge {
-  margin: 0; padding: 8px 10px; border-radius: 10px;
-  border: 1px dashed rgba(43, 34, 51, 0.3); background: rgba(255,255,255,0.4);
-}
-.friend-challenge-label {
-  display: block; font-size: 11px; font-weight: 700; margin-bottom: 6px;
-  color: #3a3228; font-family: system-ui, sans-serif;
-}
-.friend-challenge-row { display: flex; align-items: center; gap: 4px; }
-.friend-u-prefix { font-size: 12px; font-weight: 700; color: #5c5348; font-family: system-ui, sans-serif; }
-.friend-u-input {
-  flex: 1; min-width: 0; border: 1px solid rgba(43, 34, 51, 0.3);
-  border-radius: 6px; padding: 6px 8px; font-size: 13px;
-  background: #fffef8; color: #2b2233; font-family: system-ui, sans-serif;
-}
-.friend-go {
-  flex-shrink: 0; border: 1.5px solid #2b2233; border-radius: 6px;
-  padding: 6px 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.03em;
-  background: #4a2c6a; color: #f4ecd6; cursor: pointer; font-family: system-ui, sans-serif;
-}
-.friend-challenge-status { margin-top: 6px; font-size: 11px; color: #3d5c45; font-family: system-ui, sans-serif; }
-
-
-.champ-ink {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  margin: 6px 0 2px;
+  font-size: 10px;
+  color: #f4ecd6;
+  font-weight: 700;
 }
-.champ-ink svg {
-  filter: drop-shadow(0 2px 0 rgba(43, 34, 51, 0.15));
+
+.crest-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+  text-align: left;
+}
+
+.crest-user {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crest-renown {
+  font-size: 10px;
+  color: #6a5f52;
+}
+
+.friend-challenge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.friend-challenge-label {
+  font-size: 10px;
+  color: #6a5f52;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.friend-challenge-row {
+  display: flex;
+  align-items: center;
+  border: 1px solid rgba(43, 34, 51, 0.28);
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 252, 242, 0.92);
+}
+
+.friend-u-prefix {
+  padding: 0 6px 0 8px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.friend-u-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 8px 4px;
+  outline: none;
+}
+
+.friend-go {
+  border: none;
+  border-left: 1px solid rgba(43, 34, 51, 0.28);
+  background: #1c1a16;
+  color: #f3e9d2;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 8px 10px;
+  cursor: pointer;
 }

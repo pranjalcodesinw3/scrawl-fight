@@ -125,7 +125,7 @@ api.post("/challenge", async (c) => {
 
   const [me, them] = await Promise.all([loadSnooCrest(username), loadSnooCrest(target)]);
   const text = friendChallengeLine({
-    game: "SCRAWL BRAWL",
+    game: "Scroll Fighter",
     challenger: username,
     target,
     hook: `Draw a fighter tonight and spar me. ${me.renownLabel} ink vs ${them.renownLabel}. Winner owns the feed.`,

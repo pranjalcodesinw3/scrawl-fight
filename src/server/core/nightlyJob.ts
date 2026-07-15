@@ -80,11 +80,11 @@ async function postNightlyComment(bracket: Bracket, fighters: Record<string, Fig
   if (!finalMatch.bye && champion && loser && finalMatch.marginType) {
     const verb = verdictPhrase(finalMatch.marginType, finalMatch.durationMs ?? 0);
     body =
-      `Tonight's Scrawl Brawl bracket is settled. **${champion.nickname}** claims the throne, ` +
+      `Tonight's Scroll Fighter bracket is settled. **${champion.nickname}** claims the throne, ` +
       `${verb} **${loser.nickname}** in the final. ${totalMatches} scrawl${totalMatches === 1 ? "" : "s"} clashed ` +
       `across ${bracket.rounds.length} round${bracket.rounds.length === 1 ? "" : "s"} tonight. Defend your throne tomorrow night.`;
   } else if (champion) {
-    body = `Tonight's Scrawl Brawl bracket is settled. **${champion.nickname}** enters as the sole defending champion. Bring a challenger tomorrow night.`;
+    body = `Tonight's Scroll Fighter bracket is settled. **${champion.nickname}** enters as the sole defending champion. Bring a challenger tomorrow night.`;
   } else {
     return false;
   }

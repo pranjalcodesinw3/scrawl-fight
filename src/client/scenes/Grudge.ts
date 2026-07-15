@@ -114,8 +114,8 @@ export class Grudge extends Phaser.Scene {
 
     const themName = this.them.userId || this.them.nickname;
     const line = won
-      ? `I beat u/${themName} in a SCRAWL BRAWL grudge match. Draw your counter.`
-      : `u/${themName} just wrecked my ink in SCRAWL BRAWL. Rematch.`;
+      ? `I beat u/${themName} in Scroll Fighter. Draw your counter.`
+      : `u/${themName} just wrecked my ink in Scroll Fighter. Rematch.`;
     void shareToFeedOrClipboard(line, async (t) => {
       const res = await api.share(t);
       if (isApiError(res)) return { ok: false };

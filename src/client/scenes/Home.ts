@@ -77,7 +77,7 @@ export class Home extends Phaser.Scene {
     const titleY = logoSize > 0 ? 100 : 72;
     const hookY = logoSize > 0 ? 136 : 112;
 
-    inkText(this, cx, titleY, "SCRAWL BRAWL", { size: 11, color: COLORS.ink, align: "center" });
+    inkText(this, cx, titleY, "SCROLL FIGHTER", { size: 8, color: COLORS.ink, align: "center" });
 
     // One-line product hook (always readable above the CTA stack).
     inkText(this, cx, hookY, "INK BECOMES A FIGHTER", {
