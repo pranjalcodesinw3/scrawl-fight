@@ -1,95 +1,58 @@
-# SCRAWL BRAWL
+# Scroll Fighter
 
-**Draw a fighter. Its ink becomes its physics body. It brawls in tonight's tournament.**
+**Draw a fighter. Its ink becomes its body. It brawls tonight.**
 
-Devvit package name: **`scrawl-brawl-game`**
+Scroll Fighter turns a finger doodle into a live combatant on Reddit. Your outline is traced into a Matter polygon. Mass and reach become fight stats. Submit once a day, spar the champion immediately, grudge a friend by username, and enter tonight's bracket. Morning: the champion owns the feed.
 
-User-drawn outlines become Matter bodies (`fromVertices` + poly-decomp). Nightly brackets run headless on the server; the client **re-simulates** the same seeded fight in Phaser Matter for live playback, with lerp fallback if live init fails.
+## Why it hits
 
-## Play loop
+- **UGC that actually fights.** The drawing is not a sticker. It is the collider.
+- **Instant payoff.** After submit you can spar the defending champ in the same session.
+- **Real multipath.** Grudge match loads another player's ink. Live Matter on both sides.
+- **Nightly tournament.** Server runs the bracket. Seed fighters keep empty nights alive.
+- **Feed-native glory.** Champion ink shows up on the post. Your doodle becomes content.
 
-1. **Draw** a champion on the paper canvas (stroke limits enforced).
-2. Server traces ink → collider vertices + stats (mass, reach, stamina, crit).
-3. Fighter enters **tonight's roster**.
-4. **Nightly job** runs the bracket (sumo-push physics).
-5. Morning: browse rounds, tap matches, watch **live Matter** (or packed replay) and trash-talk in comments.
+## The loop
 
-## Stack
+1. Open the post. Draw in pure ink. Watch mass and reach update live.
+2. Submit. Get an instant spar against the champ or jump into a grudge.
+3. Enter the roster for tonight.
+4. Night job runs the tree. Morning: browse rounds, watch fights, talk trash in comments.
+5. Come back tomorrow. Defend the throne or dethrone someone else.
+
+## Built with
 
 | Layer | Tech |
 |-------|------|
-| Client | Phaser 4.2 scenes, optional Matter live re-sim, DOM draw overlay |
-| Server | Hono, Redis, headless Matter brawl, nightly scheduler |
-| Shared | `fightSim.ts` used by server and client for deterministic ticks |
+| Client | Phaser 4 scenes, Matter live re-sim, DOM draw surface |
+| Server | Hono, Redis, headless fight sim, nightly scheduler |
+| Shared | Deterministic `fightSim`, trace pipeline, replay codec |
 
-## Setup
+## Run it
 
 ```bash
-cd apps/scrawl-brawl
 npm install
 npx devvit login
-```
-
-Node **>= 22.2** required.
-
-## Develop and deploy
-
-```bash
 npm run type-check
-npm run build
 npm run test:brawl
+npm run build
 npm run dev
 npx devvit upload
 ```
 
-## Project layout
-
-```
-src/
-  client/
-    scenes/         # Boot, Home, Draw, Bracket, Replay
-    lib/            # canvas draw surface, fighterInk, liveFight, replayPlayer, textures, inkSfx
-  server/
-    core/           # brawlSim re-export, nightlyJob, redis, moderation
-    routes/
-  shared/
-    fightSim.ts     # shared Matter fight core
-    trace.ts        # marching squares / simplify pipeline
-    replayCodec.ts
-public/assets/      # paper bg, logo, ink sheet flourishes
-tools/test-brawl.ts
-```
-
-## Phaser and physics
-
-- **Authority:** server `simulateFight` packs frames for storage and results
-- **Spectacle:** client `LiveMatterFight` re-runs with the same seed and fighter verts
-- **Draw celebration:** short mini-spar Matter bounce after submit
-- UI scenes stay ink-on-paper (bracket silhouettes, stamp fanfare)
-
-## Tests
-
-```bash
-npm run test:brawl
-npm run type-check
-npm run lint
-```
-
-## Spec
-
-[../../specs/SCRAWL-BRAWL-SPEC.md](../../specs/SCRAWL-BRAWL-SPEC.md)
+Node **>= 22.2**. Package name on Devvit: **`scrawl-fight`**.
 
 ## Commands
 
-| Script | Description |
-|--------|-------------|
-| `npm run build` | Vite build |
-| `npm run type-check` | TypeScript |
-| `npm run test:brawl` | Fight sim / codec tests |
-| `npm run dev` | Playtest |
-| `npm run deploy` | Upload path (see package.json) |
-| `npm run launch` | Deploy + publish |
+| Command | What it does |
+|---------|----------------|
+| `npm run build` | Vite production build |
+| `npm run type-check` | TypeScript project build |
+| `npm run test:brawl` | Trace + fight determinism tests |
+| `npm run dev` | Devvit playtest |
+| `npm run deploy` | Upload path |
+| `npm run launch` | Deploy then publish |
 
 ## License
 
-BSD-3-Clause. Scaffolded from the official Devvit Phaser template.
+BSD-3-Clause.
